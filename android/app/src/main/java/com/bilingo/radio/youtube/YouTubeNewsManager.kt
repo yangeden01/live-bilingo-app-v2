@@ -46,7 +46,7 @@ class YouTubeNewsManager(
         private const val SHARED_FEED_CACHE_FILE = "youtube-news-feed-cache.json"
         private const val SHARED_FEED_REFETCH_MS = 60 * 60 * 1000L // 1 小時內下載過就直接用本機副本
         private const val SHARED_FEED_MAX_AGE_MS = 3L * 24 * 60 * 60 * 1000 // 排程連續失敗時，最多沿用 3 天前的清單
-        private const val SHARED_FEED_MIN_VIDEOS = 30
+        private const val SHARED_FEED_MIN_VIDEOS = 20 // 與產生腳本的 MIN_VIDEOS 相同；281／264 以前是 30
         private const val YOUTUBE_DATA_API_KEY = "AIzaSyBTNqR0ldDo1jtduh8LJan5artPXNcZsb8"
     }
 

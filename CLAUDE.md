@@ -111,7 +111,7 @@ CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試
 
 每日新聞清單：`.github/workflows/youtube-news-feed.yml` 每天 UTC 08:17（YouTube 配額重置後）執行 `scripts/generate-youtube-news-feed.mjs`，把驗證過的新聞探索影片發布到 GitHub Pages（`https://yangeden01.github.io/live-bilingo-app-v2/youtube-news-feed.json`）。
 - 需要 Pages 來源設為「GitHub Actions」，以及 Secret `YOUTUBE_API_KEY`（建議用另一個 Google Cloud 專案的新 Key，配額與 APK 內寫死的舊 Key 分開）。
-- 驗證通過少於 30 則（例如配額用完）時不部署，線上保留前一份。
+- 驗證通過少於 20 則（例如配額用完）時不部署，線上保留前一份。門檻原本是 30，但多數新聞與脫口秀影片只有自動字幕，API 的 `caption` 為 false，2026-12-04 實測 150 則候選只有 32 則通過，所以降到 20。App 端 `SHARED_FEED_MIN_VIDEOS` 同為 20（282／265 起）；281／264 以前是 30，收到 20～29 則的清單時會改走舊路徑。
 - 頻道清單與過濾規則是從 `YouTubeNewsManager.kt` 移植的，兩邊修改要同步。
 - 權限只有 `contents: read`，部署工作另有 `pages: write`、`id-token: write`，不會修改或推送程式。
 

@@ -5,7 +5,7 @@ name: Daily YouTube News Feed
 #   https://yangeden01.github.io/live-bilingo-app-v2/youtube-news-feed.json
 # App 直接下載這份清單，YouTube search 配額全球每天只用約 1,400 單位。
 # 需要：Settings → Pages → Source 設為「GitHub Actions」，以及 Secret「YOUTUBE_API_KEY」。
-# 產生失敗（例如配額用完、影片太少）時不部署，線上保留前一份清單，App 端可接受 3 天內的清單。
+# 產生失敗（例如配額用完、驗證通過少於 20 則）時不部署，線上保留前一份清單，App 端可接受 3 天內的清單。
 
 on:
   schedule:

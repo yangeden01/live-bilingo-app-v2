@@ -19,7 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const SCHEMA_VERSION = 1;
-export const MIN_VIDEOS = 30;
+export const MIN_VIDEOS = 20; // 與 YouTubeNewsManager.SHARED_FEED_MIN_VIDEOS 相同（2.8.2／2.6.5 起；更早的版本是 30）
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

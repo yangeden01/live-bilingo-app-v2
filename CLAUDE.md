@@ -45,7 +45,8 @@
 | 發布 | Google Play | 自行安裝 APK |
 
 - `main` 不得加入廣播模式，`radio-selfuse` 不得加入廣告。
-- 目前兩版的 YouTube 程式尚未一致（例如 `YouTubeNewsManager.kt`、`MainScreen.kt`），第一次同步時要先處理落差。
+- 目前兩版的 YouTube 程式尚未一致（例如 `MainScreen.kt`），第一次同步時要先處理落差。
+- `YouTubeNewsManager.kt` 已於 2026-12-04 同步（工作分支 `ccr-3a97c606-x7kig5-selfuse`，自用版 263／2.6.3，尚未合併）：自用版原本沒有檢查字幕，會列出沒有英文字幕的影片。兩版應保持完全相同，自用版建構時要傳 `context`。每日清單的產生腳本與排程只放 `main`。
 - `full-featured-radio` 是舊分支，不在維護範圍。
 
 ### 維護注意

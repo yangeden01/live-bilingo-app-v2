@@ -69,8 +69,8 @@ class YouTubeNewsManager(
         // 3C 科技 (Technology: 評測、AI 與數位科技，100% 官方標配英文字幕)
         NewsChannel("The Verge", "UCddiUEpeqJcYeBxX1IVBKvQ", "Technology"),
         NewsChannel("Marques Brownlee", "UCBJycsmduvYEL83R_U4JriQ", "Technology"),
-        NewsChannel("CNET", "UCOmcA33OE6WwHp9432oTagQ", "Technology"),
-        NewsChannel("WIRED", "UCftwRNsjfEc04G0YRxSOvAw", "Technology"),
+        NewsChannel("CNET", "UCOmcA3f_RrH6b9NmcNa4tdg", "Technology"),
+        NewsChannel("WIRED", "UCftwRNsjfRo08xYE31tkiyw", "Technology"),
 
         // Knowledge, Science & Education (知識科普)
         NewsChannel("Kurzgesagt – In a Nutshell", "UCsXVk37bltHxD1rDPwtNM8Q", "Knowledge"),
@@ -84,7 +84,7 @@ class YouTubeNewsManager(
         NewsChannel("Bloomberg", "UCIALMKvObZNtJ6AmdCLP7Lg", "Business"),
         NewsChannel("CNBC", "UCvJJ_dzjViJCoLf5uKUTwoA", "Business"),
         NewsChannel("Wall Street Journal", "UCK7tptUDHh-RYDsdxO1-5QQ", "Business"),
-        NewsChannel("Financial Times", "UCoUxsWakJucW46KW5RFPVFA", "Business"),
+        NewsChannel("Financial Times", "UCoUxsWakJucWg46KW5RsvPw", "Business"),
 
         // News (即時新聞)
         NewsChannel("PBS NewsHour", "UC6ZFN9Tx6xh-skXCuRHCDpQ", "News"),
@@ -93,9 +93,9 @@ class YouTubeNewsManager(
         NewsChannel("CBS News", "UC8p1vwvWtl6T73JiExfWs1g", "News"),
         NewsChannel("CNN", "UCupvZG-5ko_eiXAupbDfxWw", "News"),
         NewsChannel("BBC News", "UC16niRr50-MSBwiO3YDb3RA", "News"),
-        NewsChannel("The Economist", "UCEbP6Y3oGv4eS3_28y-Ceqw", "News"),
+        NewsChannel("The Economist", "UC0p5jTq6Xx_DosDFxVXnWaQ", "News"),
         NewsChannel("Reuters", "UChqUTb7kYRX8-EiaN3XFrSQ", "News"),
-        NewsChannel("Associated Press", "UC52XwA83_M4hDia5cCUMifA", "News"),
+        NewsChannel("Associated Press", "UC52X5wxOL_s5yw0dQk7NtgA", "News"),
         NewsChannel("Sky News", "UCoMdktPbSTixAyNGwb-UYkQ", "News")
     )
 
@@ -336,8 +336,8 @@ class YouTubeNewsManager(
                 // 3C 科技 (Technology)
                 Triple("Marques Brownlee", "UCBJycsmduvYEL83R_U4JriQ", "Technology"),
                 Triple("The Verge", "UCddiUEpeqJcYeBxX1IVBKvQ", "Technology"),
-                Triple("CNET", "UCOmcA33OE6WwHp9432oTagQ", "Technology"),
-                Triple("WIRED", "UCftwRNsjfEc04G0YRxSOvAw", "Technology"),
+                Triple("CNET", "UCOmcA3f_RrH6b9NmcNa4tdg", "Technology"),
+                Triple("WIRED", "UCftwRNsjfRo08xYE31tkiyw", "Technology"),
 
                 // Entertainment
                 Triple("The Tonight Show Starring Jimmy Fallon", "UC8-Th83bH_thdKZDJCrn88g", "Entertainment"),

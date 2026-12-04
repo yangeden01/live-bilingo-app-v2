@@ -73,7 +73,7 @@ class WebAppInterface(
         appContext = context.applicationContext
     }
     private val youtubeTranscriptManager = com.bilingo.radio.youtube.YouTubeTranscriptManager()
-    private val youtubeNewsManager = com.bilingo.radio.youtube.YouTubeNewsManager()
+    private val youtubeNewsManager = com.bilingo.radio.youtube.YouTubeNewsManager(context = context.applicationContext)
     private val translationRepo = com.bilingo.radio.translation.GeminiTranslationRepository(context.applicationContext)
 
     init {

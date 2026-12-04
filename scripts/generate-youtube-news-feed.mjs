@@ -60,6 +60,24 @@ export const REPUTABLE_CHANNELS = [
   ['Sky News', 'UCoMdktPbSTixAyNGwb-UYkQ', 'News'],
 ].map(([name, id, category]) => ({ name, id, category }));
 
+// 只在產生每日清單時使用的額外頻道（App 端的舊路徑沒有）。
+// 挑選通常有上傳英文字幕的頻道；以 handle 在執行時查出頻道 ID，避免抄錯 ID。
+// 每次執行的記錄會列出「各頻道（通過／候選）」，長期 0 通過的頻道可以移除。
+export const EXTRA_CHANNELS = [
+  ['TEDx Talks', '@TEDx', 'TED'],
+  ['VOA Learning English', '@VOALearningEnglish', 'Knowledge'],
+  ['SciShow', '@SciShow', 'Knowledge'],
+  ['PBS Space Time', '@pbsspacetime', 'Knowledge'],
+  ['Mark Rober', '@MarkRober', 'Technology'],
+  ['Saturday Night Live', '@SaturdayNightLive', 'Entertainment'],
+  ['First We Feast', '@FirstWeFeast', 'Entertainment'],
+  ['Vanity Fair', '@VanityFair', 'Entertainment'],
+  ['CNBC Make It', '@CNBCMakeIt', 'Business'],
+  ['Bloomberg Originals', '@BloombergOriginals', 'Business'],
+  ['Y Combinator', '@ycombinator', 'Business'],
+  ['60 Minutes', '@60minutes', 'News'],
+].map(([name, handle, category]) => ({ name, handle, category }));
+
 // 與 fetchRecentNews 的 targetedSearchQueries 相同（每個 100 單位）
 export const TARGETED_SEARCH = [
   ['TED', 'UCsT0YIqwnpJCM-mx7-gSA4Q', 'TED'],
@@ -158,8 +176,10 @@ export function isAcceptableTitle(title) {
   return true;
 }
 
-// 移植自 fetchRecentNews 步驟 2～3：去重、過濾、每類最多 20 則，合計最多 150 則
-export function selectCandidates(allItems) {
+// 移植自 fetchRecentNews 步驟 2～3：去重、過濾、每類最多 perCategory 則，合計最多 total 則。
+// App 端是 20／150；產生清單時候選放寬到 50／300（videos 驗證每 50 則只要 1 單位），
+// 因為多數影片沒有上傳字幕會被濾掉，候選越多，通過的越多。
+export function selectCandidates(allItems, { perCategory = 20, total = 150 } = {}) {
   const seen = new Set();
   const filtered = [];
   for (const item of allItems) {
@@ -171,12 +191,12 @@ export function selectCandidates(allItems) {
   const candidates = [];
   const ids = new Set();
   for (const cat of CATEGORY_ORDER) {
-    for (const item of filtered.filter((i) => i.category === cat).sort(byNewest).slice(0, 20)) {
+    for (const item of filtered.filter((i) => i.category === cat).sort(byNewest).slice(0, perCategory)) {
       if (!ids.has(item.videoId)) { ids.add(item.videoId); candidates.push(item); }
     }
   }
   for (const item of [...filtered].sort(byNewest)) {
-    if (candidates.length >= 150) break;
+    if (candidates.length >= total) break;
     if (!ids.has(item.videoId)) { ids.add(item.videoId); candidates.push(item); }
   }
   return candidates;
@@ -292,8 +312,26 @@ export async function generateFeed({ apiKey, fetchImpl = fetch, now = Date.now()
   const oneYearAgoMs = now - 365 * DAY_MS;
   const stats = { rssOk: 0, rssFailed: 0, uploadsFallback: 0, searchOk: 0, searchFailed: 0, quotaUnits: 0 };
 
+  // 0. 只在產生清單時使用的額外頻道：用 handle 查頻道 ID（每個 1 單位），查不到就跳過
+  const extraChannels = [];
+  for (const extra of EXTRA_CHANNELS) {
+    stats.quotaUnits += 1;
+    try {
+      const url = `https://www.googleapis.com/youtube/v3/channels?part=id&forHandle=${encodeURIComponent(extra.handle)}&key=${apiKey}`;
+      const id = JSON.parse(await fetchText(fetchImpl, url)).items?.[0]?.id;
+      if (id) extraChannels.push({ name: extra.name, id, category: extra.category });
+      else log(`額外頻道 ${extra.handle} 查不到頻道 ID`);
+    } catch (err) {
+      log(`額外頻道 ${extra.handle} 查詢失敗：${safeMessage(err)}`);
+    }
+  }
+  if (extraChannels.length) {
+    log(`額外頻道：${extraChannels.map((c) => `${c.name}=${c.id}`).join('，')}`);
+  }
+
   // 1. 頻道 RSS（不耗配額），失敗的頻道改用 playlistItems（每頻道 1 單位）
-  const perChannel = await mapLimit(REPUTABLE_CHANNELS, 6, async (channel) => {
+  const allChannels = [...REPUTABLE_CHANNELS, ...extraChannels];
+  const perChannel = await mapLimit(allChannels, 6, async (channel) => {
     const minTimeMs = channel.category === 'News' ? oneWeekAgoMs : oneYearAgoMs;
     try {
       const xml = await fetchText(fetchImpl, `https://www.youtube.com/feeds/videos.xml?channel_id=${channel.id}`,
@@ -345,7 +383,7 @@ export async function generateFeed({ apiKey, fetchImpl = fetch, now = Date.now()
   }
 
   // 2～3. 去重、過濾、候選
-  const candidates = selectCandidates(allItems);
+  const candidates = selectCandidates(allItems, { perCategory: 50, total: 300 });
 
   // 4. videos 驗證字幕、嵌入、長度（每 50 則 1 單位）
   const verified = [];
@@ -384,6 +422,19 @@ export async function generateFeed({ apiKey, fetchImpl = fetch, now = Date.now()
   const countByCategory = Object.fromEntries(CATEGORY_ORDER.map((c) => [c, videos.filter((v) => v.category === c).length]));
   log(`RSS 成功 ${stats.rssOk}／失敗 ${stats.rssFailed}（改用 API ${stats.uploadsFallback}），search 成功 ${stats.searchOk}／失敗 ${stats.searchFailed}，候選 ${candidates.length}，驗證通過 ${videos.length}，標題已翻 ${titlesZh.filter(Boolean).length}，估計配額 ${stats.quotaUnits} 單位`);
   log(`各分類：${JSON.stringify(countByCategory)}`);
+  // 各頻道「候選／通過」，用來判斷哪些頻道有上傳字幕、值得保留
+  const perChannelStats = new Map();
+  for (const c of candidates) {
+    const s = perChannelStats.get(c.channelTitle) || { candidates: 0, passed: 0 };
+    s.candidates++;
+    perChannelStats.set(c.channelTitle, s);
+  }
+  for (const v of verified) {
+    const s = perChannelStats.get(v.channelTitle);
+    if (s) s.passed++;
+  }
+  log(`各頻道（通過／候選）：${[...perChannelStats].sort((a, b) => b[1].passed - a[1].passed)
+    .map(([name, s]) => `${name} ${s.passed}/${s.candidates}`).join('，')}`);
 
   return {
     schemaVersion: SCHEMA_VERSION,

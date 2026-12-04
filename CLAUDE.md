@@ -108,6 +108,12 @@ CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試
 - 權限 `contents: read`；不會自動修改或推送程式（`ai_self_heal.py`、`fetch_ai_studio_code.py` 已刪除，原本可能把真正的上傳金鑰 `git add` 進公開 repo）。
 - 「Show Upload Key Fingerprint」步驟印出 AAB 簽署憑證 SHA-256，上傳前核對是否為 `95:EB:CD:8A…`。
 
+每日新聞清單：`.github/workflows/youtube-news-feed.yml` 每天 UTC 08:17（YouTube 配額重置後）執行 `scripts/generate-youtube-news-feed.mjs`，把驗證過的新聞探索影片發布到 GitHub Pages（`https://yangeden01.github.io/live-bilingo-app-v2/youtube-news-feed.json`）。
+- 需要 Pages 來源設為「GitHub Actions」，以及 Secret `YOUTUBE_API_KEY`（建議用另一個 Google Cloud 專案的新 Key，配額與 APK 內寫死的舊 Key 分開）。
+- 驗證通過少於 30 則（例如配額用完）時不部署，線上保留前一份。
+- 頻道清單與過濾規則是從 `YouTubeNewsManager.kt` 移植的，兩邊修改要同步。
+- 權限只有 `contents: read`，部署工作另有 `pages: write`、`id-token: write`，不會修改或推送程式。
+
 ## 現況
 
 ### 主要風險（依優先順序）
@@ -122,6 +128,7 @@ CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試
 - `BACKEND_URL` 指向 AI Studio 預覽服務（`ais-pre-*.run.app`），匿名請求會被導向 AI Studio 登入，所以 APK 內對後端的呼叫通常不會成功。
 - `main` 的主流程不靠後端：YouTube 字幕、翻譯、新聞探索都走 `AndroidBridge` 原生路徑；字典與發音有備援。
 - 只走後端的是版本檢查、回報與除錯面板，失效不影響主流程。
+- 新聞探索（2.8.0 起）：`YouTubeNewsManager.fetchRecentNews` 先下載每日共用清單（1 小時內用本機副本，可接受 3 天內的清單），拿不到才走舊路徑（每台手機自己 RSS＋14 次 search，約 1,400 單位配額，全球每天約 7 次就用完）。後端 `server/youtubeNewsDiscoveryService.ts` 也有每日快照，但 App 連不到後端，用不上。
 - 2026-11-21 起：App 內（偵測 `AndroidBridge`）不再執行每 3 秒的 `/api/version` 輪詢（AI Studio 開發用的更新提醒）。後端呼叫失敗一次後，10 分鐘內直接跳過（`src/utils/apiUrl.ts` 的 `isBackendTemporarilyDown`，`safeApiFetch`、新聞探索、字典都適用），之後自動再試；後端本身未移除。
 - `radio-selfuse` 的電台管理 API（`/api/repair-stations`、`/api/set-active-station`、`/api/clear-subtitles-history`）在被擋時的影響未實測。
 - 不要移除舊後端；現階段也不需要急著遷移。
@@ -147,7 +154,7 @@ CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試
 ### 版本
 
 - versionCode 寫死在 `android/app/build.gradle.kts`，CI 不會自動遞增。
-- 程式碼目前 279（2.7.9，manifest 把 `android.hardware.screen.portrait` 標為選用：2.7.8 升級正式版時 Play Console 以「硬體功能需求限制適用範圍」擋下送審）。278（2.7.8，第三組瘦身與清理）已發布到內部測試軌（2026-11-22），實機測試通過。277（2.7.7）為第二組耗電／當機／假翻譯修正。276（2.7.6）為第一組安全修正。2026-11-02 時 Play 正式版為 267（2.6.7），178 個國家全面推出；之後上架到哪一版待確認（發布總覽顯示上次發布 2026-11-11）。
+- 程式碼目前 280（2.8.0，新聞探索改用每日共用清單，尚未實機測試）。279（2.7.9，manifest 把 `android.hardware.screen.portrait` 標為選用：2.7.8 升級正式版時 Play Console 以「硬體功能需求限制適用範圍」擋下送審）。278（2.7.8，第三組瘦身與清理）已發布到內部測試軌（2026-11-22），實機測試通過。277（2.7.7）為第二組耗電／當機／假翻譯修正。276（2.7.6）為第一組安全修正。2026-11-02 時 Play 正式版為 267（2.6.7），178 個國家全面推出；之後上架到哪一版待確認（發布總覽顯示上次發布 2026-11-11）。
 
 ## 上架流程
 

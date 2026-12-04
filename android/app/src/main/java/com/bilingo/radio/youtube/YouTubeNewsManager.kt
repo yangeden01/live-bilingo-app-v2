@@ -11,6 +11,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -37,6 +38,15 @@ class YouTubeNewsManager(
     companion object {
         private const val TAG = "YouTubeNewsManager"
         private const val CACHE_TTL_MS = 7 * 60 * 1000L // 7 minutes cache
+
+        // 每日共用清單：由 .github/workflows/youtube-news-feed.yml 每天產生一次，發布到 GitHub Pages。
+        // 所有使用者共用同一份，不再每台手機各自呼叫 YouTube search（每次 1,400 單位配額）。
+        private const val SHARED_FEED_URL = "https://yangeden01.github.io/live-bilingo-app-v2/youtube-news-feed.json"
+        private const val SHARED_FEED_SCHEMA_VERSION = 1
+        private const val SHARED_FEED_CACHE_FILE = "youtube-news-feed-cache.json"
+        private const val SHARED_FEED_REFETCH_MS = 60 * 60 * 1000L // 1 小時內下載過就直接用本機副本
+        private const val SHARED_FEED_MAX_AGE_MS = 3L * 24 * 60 * 60 * 1000 // 排程連續失敗時，最多沿用 3 天前的清單
+        private const val SHARED_FEED_MIN_VIDEOS = 30
         private const val YOUTUBE_DATA_API_KEY = "AIzaSyBTNqR0ldDo1jtduh8LJan5artPXNcZsb8"
     }
 
@@ -265,14 +275,23 @@ class YouTubeNewsManager(
             return@withContext currentCache.jsonResponse
         }
 
-        Log.i(TAG, "Fetching fresh channel videos across ${reputableChannels.size} reputable channels...")
-
         val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")
         }
         val isoFormatFallback = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")
         }
+
+        // 0. 每日共用清單（不耗 YouTube 配額）。拿不到可用的清單時，才走下面原本各自搜尋的舊路徑。
+        val sharedVideos = loadSharedFeed(forceRefresh, now)
+        if (sharedVideos.size >= SHARED_FEED_MIN_VIDEOS) {
+            Log.i(TAG, "Using shared daily feed (${sharedVideos.size} verified videos)")
+            val jsonStr = buildDiscoveryResponse(sharedVideos, now, isoFormat.format(oneWeekAgoMs))
+            memoryCache = CachedNews(now, jsonStr)
+            return@withContext jsonStr
+        }
+
+        Log.i(TAG, "Fetching fresh channel videos across ${reputableChannels.size} reputable channels...")
 
         val allItems = mutableListOf<RawNewsItem>()
 
@@ -512,6 +531,24 @@ class YouTubeNewsManager(
             }
         }
 
+        val jsonStr = buildDiscoveryResponse(verifiedVideos, now, isoFormat.format(oneWeekAgoMs))
+        if (verifiedVideos.isNotEmpty()) {
+            memoryCache = CachedNews(now, jsonStr)
+        }
+        return@withContext jsonStr
+    }
+
+    /**
+     * 步驟 5～6：分類平衡、補位、翻譯標題，組成給前端的 JSON。
+     * 共用清單與舊的各自搜尋路徑都走這裡，輸出格式相同。
+     */
+    private suspend fun buildDiscoveryResponse(
+        verifiedVideos: List<EnrichedNewsItem>,
+        now: Long,
+        publishedAfter: String
+    ): String {
+        val categoryOrder = listOf("News", "TED", "Technology", "Entertainment", "Knowledge", "Business")
+
         // 5. Balance categories & apply rolling carryover / evergreen seed fallback
         val balancedVideos = mutableListOf<EnrichedNewsItem>()
         val selectedIds = mutableSetOf<String>()
@@ -603,20 +640,94 @@ class YouTubeNewsManager(
             put("success", true)
             put("cached", false)
             put("timestamp", now)
-            put("publishedAfter", isoFormat.format(oneWeekAgoMs))
+            put("publishedAfter", publishedAfter)
             put("videos", videosArray)
             if (finalVideos.isEmpty()) {
                 put("message", "最近暫時找不到可用英文字幕的影片")
             }
         }
 
-        val jsonStr = resultObj.toString()
-        if (finalVideos.isNotEmpty()) {
-            memoryCache = CachedNews(now, jsonStr)
+        Log.i(TAG, "Successfully loaded ${finalVideos.size} news items across all balanced categories")
+        return resultObj.toString()
+    }
+
+    /**
+     * 讀取每日共用清單：1 小時內下載過就用本機副本；否則重新下載，失敗時退回本機副本。
+     * 超過 3 天或格式不符的清單一律不用（回傳空清單，呼叫端會走舊路徑）。
+     */
+    private fun loadSharedFeed(forceRefresh: Boolean, now: Long): List<EnrichedNewsItem> {
+        val cacheFile = context?.let { File(it.filesDir, SHARED_FEED_CACHE_FILE) }
+        val cachedItems = try {
+            if (cacheFile != null && cacheFile.exists()) parseSharedFeed(cacheFile.readText(), now) else emptyList()
+        } catch (e: Exception) {
+            Log.d(TAG, "Shared feed cache unreadable: ${e.message}")
+            emptyList()
+        }
+        if (!forceRefresh && cacheFile != null && cachedItems.size >= SHARED_FEED_MIN_VIDEOS &&
+            now - cacheFile.lastModified() in 0 until SHARED_FEED_REFETCH_MS) {
+            return cachedItems
         }
 
-        Log.i(TAG, "Successfully loaded ${finalVideos.size} news items across all balanced categories")
-        return@withContext jsonStr
+        try {
+            val req = Request.Builder()
+                .url(SHARED_FEED_URL)
+                .header("User-Agent", "LiveBilingo-Android")
+                .build()
+            client.newCall(req).execute().use { res ->
+                if (res.isSuccessful) {
+                    val body = res.body?.string().orEmpty()
+                    val items = parseSharedFeed(body, now)
+                    if (items.size >= SHARED_FEED_MIN_VIDEOS) {
+                        try {
+                            cacheFile?.writeText(body)
+                        } catch (e: Exception) {
+                            Log.d(TAG, "Shared feed cache write failed: ${e.message}")
+                        }
+                        return items
+                    }
+                    Log.w(TAG, "Shared feed rejected (${items.size} usable videos)")
+                } else {
+                    Log.w(TAG, "Shared feed HTTP ${res.code}")
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Shared feed download failed: ${e.message}")
+        }
+        return cachedItems
+    }
+
+    private fun parseSharedFeed(jsonStr: String, now: Long): List<EnrichedNewsItem> {
+        if (jsonStr.isBlank()) return emptyList()
+        val root = try { JSONObject(jsonStr) } catch (_: Exception) { return emptyList() }
+        if (root.optInt("schemaVersion", -1) != SHARED_FEED_SCHEMA_VERSION) return emptyList()
+        val generatedAtMs = root.optLong("generatedAtMs", 0L)
+        if (generatedAtMs <= 0L || now - generatedAtMs > SHARED_FEED_MAX_AGE_MS) return emptyList()
+        val vArray = root.optJSONArray("videos") ?: return emptyList()
+        val list = mutableListOf<EnrichedNewsItem>()
+        for (i in 0 until vArray.length()) {
+            val obj = vArray.optJSONObject(i) ?: continue
+            val vId = obj.optString("videoId")
+            val title = obj.optString("title")
+            if (vId.isEmpty() || title.isEmpty()) continue
+            list.add(
+                EnrichedNewsItem(
+                    raw = RawNewsItem(
+                        videoId = vId,
+                        title = title,
+                        channelTitle = obj.optString("channelTitle"),
+                        channelId = obj.optString("channelId", ""),
+                        publishedAt = obj.optString("publishedAt"),
+                        publishedMs = obj.optLong("publishedMs", generatedAtMs),
+                        thumbnailUrl = obj.optString("thumbnailUrl", "https://i.ytimg.com/vi/$vId/hqdefault.jpg"),
+                        category = obj.optString("category", "News"),
+                        titleZh = obj.optString("titleZh", "")
+                    ),
+                    durationFormatted = obj.optString("durationFormatted", "05:00"),
+                    durationSeconds = obj.optInt("durationSeconds", 300)
+                )
+            )
+        }
+        return list
     }
 
     private fun parseChannelFeedXml(

@@ -1,0 +1,57 @@
+name: Daily YouTube News Feed
+
+# 每天產生一份共用的新聞探索清單，發布到 GitHub Pages：
+#   https://yangeden01.github.io/live-bilingo-app-v2/youtube-news-feed.json
+# App 直接下載這份清單，YouTube search 配額全球每天只用約 1,400 單位。
+# 需要：Settings → Pages → Source 設為「GitHub Actions」，以及 Secret「YOUTUBE_API_KEY」。
+# 產生失敗（例如配額用完、影片太少）時不部署，線上保留前一份清單，App 端可接受 3 天內的清單。
+
+on:
+  schedule:
+    # YouTube 配額在太平洋時間午夜重置（UTC 07:00 或 08:00），之後再跑
+    - cron: '17 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: youtube-news-feed
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Generate feed
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: node scripts/generate-youtube-news-feed.mjs _site/youtube-news-feed.json
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: generate
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

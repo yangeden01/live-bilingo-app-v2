@@ -45,7 +45,8 @@
 | 發布 | Google Play | 自行安裝 APK |
 
 - `main` 不得加入廣播模式，`radio-selfuse` 不得加入廣告。
-- 目前兩版的 YouTube 程式尚未一致（例如 `YouTubeNewsManager.kt`、`MainScreen.kt`），第一次同步時要先處理落差。
+- 目前兩版的 YouTube 程式尚未一致（例如 `MainScreen.kt`），第一次同步時要先處理落差。
+- `YouTubeNewsManager.kt` 已於 2026-12-04 同步（工作分支 `ccr-3a97c606-x7kig5-selfuse`，自用版 264／2.6.4，含 11-23 的全螢幕字幕修正，尚未合併；263 已被 `ccr-4011045b-ofi16b-selfuse` 用掉）：自用版原本沒有檢查字幕，會列出沒有英文字幕的影片。兩版應保持完全相同，自用版建構時要傳 `context`。每日清單的產生腳本與排程只放 `main`。
 - `full-featured-radio` 是舊分支，不在維護範圍。
 
 ### 維護注意
@@ -106,7 +107,13 @@ cd android && ./gradlew assembleDebug
 
 CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試，產物放在 Artifacts。它**不會**上傳 Play，也**不會**發布 GitHub Releases。
 - 權限 `contents: read`；不會自動修改或推送程式（`ai_self_heal.py`、`fetch_ai_studio_code.py` 已刪除，原本可能把真正的上傳金鑰 `git add` 進公開 repo）。
-- 「Show Upload Key Fingerprint」步驟印出 AAB 簽署憑證 SHA-256，上傳前核對是否為 `95:EB:CD:8A…`。
+- 「Show Upload Key Fingerprint」步驟印出 AAB 簽署憑證 SHA-256，上傳前核對是否為 `8C:C5:8E:38…`（2026-12-04 起；之前是 `95:EB:CD:8A…`）。
+
+每日新聞清單：`.github/workflows/youtube-news-feed.yml` 每天 UTC 08:17（YouTube 配額重置後）執行 `scripts/generate-youtube-news-feed.mjs`，把驗證過的新聞探索影片發布到 GitHub Pages（`https://yangeden01.github.io/live-bilingo-app-v2/youtube-news-feed.json`）。
+- 需要 Pages 來源設為「GitHub Actions」，以及 Secret `YOUTUBE_API_KEY`（建議用另一個 Google Cloud 專案的新 Key，配額與 APK 內寫死的舊 Key 分開）。
+- 驗證通過少於 30 則（例如配額用完）時不部署，線上保留前一份。
+- 頻道清單與過濾規則是從 `YouTubeNewsManager.kt` 移植的，兩邊修改要同步。
+- 權限只有 `contents: read`，部署工作另有 `pages: write`、`id-token: write`，不會修改或推送程式。
 
 ## 現況
 
@@ -122,6 +129,7 @@ CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試
 - `BACKEND_URL` 指向 AI Studio 預覽服務（`ais-pre-*.run.app`），匿名請求會被導向 AI Studio 登入，所以 APK 內對後端的呼叫通常不會成功。
 - `main` 的主流程不靠後端：YouTube 字幕、翻譯、新聞探索都走 `AndroidBridge` 原生路徑；字典與發音有備援。
 - 只走後端的是版本檢查、回報與除錯面板，失效不影響主流程。
+- 新聞探索（2.8.0 起）：`YouTubeNewsManager.fetchRecentNews` 先下載每日共用清單（1 小時內用本機副本，可接受 3 天內的清單），拿不到才走舊路徑（每台手機自己 RSS＋14 次 search，約 1,400 單位配額，全球每天約 7 次就用完）。後端 `server/youtubeNewsDiscoveryService.ts` 也有每日快照，但 App 連不到後端，用不上。
 - 2026-11-21 起：App 內（偵測 `AndroidBridge`）不再執行每 3 秒的 `/api/version` 輪詢（AI Studio 開發用的更新提醒）。後端呼叫失敗一次後，10 分鐘內直接跳過（`src/utils/apiUrl.ts` 的 `isBackendTemporarilyDown`，`safeApiFetch`、新聞探索、字典都適用），之後自動再試；後端本身未移除。
 - `radio-selfuse` 的電台管理 API（`/api/repair-stations`、`/api/set-active-station`、`/api/clear-subtitles-history`）在被擋時的影響未實測。
 - 不要移除舊後端；現階段也不需要急著遷移。
@@ -138,23 +146,25 @@ CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試
 ### 簽署
 
 - Play App Signing 已啟用。應用程式簽署金鑰 SHA-256：`A8:96:2A:09…1B:24:BD`。
-- Play 上傳金鑰 SHA-256：`95:EB:CD:8A…83:F9:F1`。CI Secrets 應為這把，但未直接驗證。
+- Play 上傳金鑰 SHA-256：`8C:C5:8E:38…C2:E9:AF:A8`（`CN=Live Bilingo Upload, O=Eden Yang, C=TW`）。2026-11-23 之後由使用者在 Play 重設並換進 GitHub Secrets；2026-12-04 以此金鑰簽署的 281 上傳 Play 成功，確認已生效。
+- 舊上傳金鑰 `95:EB:CD:8A…83:F9:F1`（`CN=Bilingo, OU=Radio…`）已停用；11-23 以前的建置（含 280）用它簽署。
 - 舊的 `upload_certificate.pem`（`6C:E1:8C:05…`，不是現行上傳憑證）已於 2026-11-21 刪除。
 - 上傳金鑰只放在 GitHub Secrets（`RELEASE_KEYSTORE_BASE64`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_PASSWORD`、`RELEASE_KEY_ALIAS`）。`android/app/ensure_keystore.py` 解碼到 `$RUNNER_TEMP` 並驗證，透過 `RELEASE_KEYSTORE_PATH` 交給 `build.gradle.kts`；缺少或無效時 CI 直接失敗，**不會產生新金鑰**、沒有寫死的預設密碼。
 - 損毀的 `release.keystore`、`temp.p12` 已於 2026-11-21 刪除；`.gitignore` 排除 `*.keystore`、`*.jks`、`*.p12`。debug 版改用 Android 預設 debug 金鑰。
+- 自用版也由同一組 Secrets 簽署，2.6.4（264）起改用新金鑰，無法覆蓋安裝舊金鑰簽署的自用版，要先解除安裝（資料會清除）。
 - 不得升級或更換應用程式簽署金鑰。上傳金鑰遺失時，可在 Play Console 申請重設。
 
 ### 版本
 
 - versionCode 寫死在 `android/app/build.gradle.kts`，CI 不會自動遞增。
-- 程式碼目前 279（2.7.9，manifest 把 `android.hardware.screen.portrait` 標為選用：2.7.8 升級正式版時 Play Console 以「硬體功能需求限制適用範圍」擋下送審）。278（2.7.8，第三組瘦身與清理）已發布到內部測試軌（2026-11-22），實機測試通過。277（2.7.7）為第二組耗電／當機／假翻譯修正。276（2.7.6）為第一組安全修正。2026-11-02 時 Play 正式版為 267（2.6.7），178 個國家全面推出；之後上架到哪一版待確認（發布總覽顯示上次發布 2026-11-11）。
+- 程式碼目前 281（2.8.1，新聞探索改用每日共用清單，並含 11-23 分支 `ccr-4011045b-ofi16b` 的全螢幕字幕大小寫修正；尚未實機測試）。2026-12-04 由工作分支 `ccr-3a97c606-x7kig5` 的 CI 建置後直接送審正式版、全面推出（未經內部測試軌，當時控管型發布為關閉），程式尚未合併進 `main`。280（2.8.0）已被 11-23 那個分支用掉並上傳到 Play，該分支未合併進 `main`。279（2.7.9，manifest 把 `android.hardware.screen.portrait` 標為選用：2.7.8 升級正式版時 Play Console 以「硬體功能需求限制適用範圍」擋下送審）。278（2.7.8，第三組瘦身與清理）已發布到內部測試軌（2026-11-22），實機測試通過。277（2.7.7）為第二組耗電／當機／假翻譯修正。276（2.7.6）為第一組安全修正。2026-11-02 時 Play 正式版為 267（2.6.7），178 個國家全面推出；之後上架到哪一版待確認（發布總覽顯示上次發布 2026-11-11）。
 
 ## 上架流程
 
 1. 通過 `npm run lint`、`npm run test:subtitles`。
 2. 遞增 `versionCode`、`versionName`。
 3. 推送 `main`，等 CI 成功。
-4. 確認「Show Upload Key Fingerprint」的 SHA-256 為上傳金鑰 `95:EB:CD:8A…`。
+4. 確認「Show Upload Key Fingerprint」的 SHA-256 為上傳金鑰 `8C:C5:8E:38…`。
 5. 從 Artifacts 下載 `app-release-aab`，上傳內部測試軌。
 6. 實機驗證字幕、翻譯、廣告、後端連線與舊版升級。
 7. 升級到正式版，分階段發布。

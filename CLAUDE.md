@@ -1,5 +1,7 @@
 # CLAUDE.md — Live Bilingo
 
+> **目前現況與待做**：Notion 工程筆記 › App 現況 › [Live Bilingo 雙語影音英語學習](https://www.notion.so/42f0442df2d8815b8105ef9d36ecd779)（所有入口共用，負責顧問小架）。開工前先讀；完成會改變 App 狀態的工作（合併、發版、送審、審核結果、封測人數、AdMob 狀態）後，照「App 現況｜維護規則」更新該頁。程式與固定決定仍以本檔為準。
+
 依 GitHub `yangeden01/live-bilingo-app-v2` 與 Play Console 驗證，日期 2026-11-02；2026-11-21 更新 CI 與簽署（第一組安全修正）。`main` 為 `91456d4`，`radio-selfuse` 為 `e209ecc`。
 
 未驗證：本機未實際建置；`radio-selfuse` 只比對差異，未逐檔閱讀；GitHub Secrets 內容無法查看。

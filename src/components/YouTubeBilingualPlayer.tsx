@@ -92,6 +92,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
   }
 
   const [duration, setDuration] = useState(0);
+  const durationRef = useRef(0);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const hasAppliedInitialTimeRef = useRef(false);
   const bufferingTimeoutRef = useRef<any>(null);
@@ -229,6 +230,18 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
     },
   }), [videoId]);
 
+  // 換片後播放器剛就緒時，getDuration() 常常還是 0，要等影片資料載入才有值，
+  // 所以就緒、狀態改變與播放中都要同步，不能只在就緒時讀一次。
+  const syncDuration = (player: any) => {
+    try {
+      const dur = player?.getDuration?.();
+      if (typeof dur !== 'number' || !(dur > 0) || Math.abs(dur - durationRef.current) < 0.5) return;
+      durationRef.current = dur;
+      setDuration(dur);
+      onDurationChangeRef.current?.(dur);
+    } catch (_) {}
+  };
+
   // Polling helper for current time during playback (~250ms cadence)
   const startTimePolling = () => {
     stopTimePolling();
@@ -239,6 +252,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
           setCurrentTime(time);
           onTimeUpdateRef.current?.(time);
         }
+        syncDuration(playerRef.current);
       }
     }, 250);
   };
@@ -256,6 +270,9 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
     setIsPlaying(false);
     hasAppliedInitialTimeRef.current = false;
     setCurrentTime(initialTimeSeconds || 0);
+    // 清掉前一支影片的總長，避免沿用舊值
+    durationRef.current = 0;
+    setDuration(0);
     onStateChangeRef.current?.('paused');
 
     if (!videoId) {
@@ -305,11 +322,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
               if (!isMounted) return;
               setIsReady(true);
               disableYouTubeCaptions(event.target);
-              const dur = event.target.getDuration();
-              if (dur > 0) {
-                setDuration(dur);
-                onDurationChangeRef.current?.(dur);
-              }
+              syncDuration(event.target);
               if (autoPlayRef.current || autoPlayLatchRef.current) {
                 // 播放可能被延遲擋下，短時間內再補送幾次，直到 YouTube 回報播放中
                 autoPlayRetryTimersRef.current.forEach(clearTimeout);
@@ -361,6 +374,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
               if (!isMounted) return;
               // YT.PlayerState: -1 (unstarted), 0 (ended), 1 (playing), 2 (paused), 3 (buffering), 5 (video cued)
               const stateCode = event.data;
+              syncDuration(event.target);
               if (stateCode === 1) {
                 // 字幕模組常在開始播放後才載入，播放時再關一次
                 disableYouTubeCaptions(event.target);

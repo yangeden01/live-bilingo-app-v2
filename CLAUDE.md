@@ -122,6 +122,7 @@ CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試
 - 驗證通過少於 20 則（例如配額用完）時不部署，線上保留前一份。門檻原本是 30，但多數新聞與脫口秀影片只有自動字幕，API 的 `caption` 為 false，2026-12-04 實測 150 則候選只有 32 則通過，所以降到 20。App 端 `SHARED_FEED_MIN_VIDEOS` 同為 20（282／265 起）；281／264 以前是 30，收到 20～29 則的清單時會改走舊路徑。
 - 頻道清單與過濾規則是從 `YouTubeNewsManager.kt` 移植的，兩邊修改要同步。例外：`EXTRA_CHANNELS`（以 handle 在執行時查頻道 ID，每個 1 單位）與候選上限 50／300（App 端是 20／150）只用於產生清單，App 的舊路徑沒有。
 - 每次執行的記錄有「各頻道（通過／候選）」，長期 0 通過的頻道可以移除，通過率高的可以加進來。
+- 同一個 workflow 也發布隱私權政策 `https://yangeden01.github.io/live-bilingo-app-v2/privacy.html`，來源是 `public/privacy.html`（中英雙語）。Pages 每次部署會整站取代，兩個檔案要一起放。改政策後要等下次排程，或手動執行 workflow 才會上線。App 內「隱私權政策」連結指向這個網址，**不可改路徑**。新增廣告、權限或第三方服務時要同步更新政策與 Play 資料安全表單。
 - 權限只有 `contents: read`，部署工作另有 `pages: write`、`id-token: write`，不會修改或推送程式。
 
 ## 現況

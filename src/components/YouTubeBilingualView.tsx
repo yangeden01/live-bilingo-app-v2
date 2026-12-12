@@ -86,6 +86,9 @@ export interface YouTubeHistoryItem {
   timestamp: number;
 }
 
+// 由 GitHub Pages 發布（來源 public/privacy.html），Play 商店也登記同一個網址，不可改路徑
+const PRIVACY_POLICY_URL = 'https://yangeden01.github.io/live-bilingo-app-v2/privacy.html';
+
 const YOUTUBE_HISTORY_STORAGE_KEY = 'youtube_url_history_list';
 
 // Helper to load persistent YouTube URL history
@@ -1808,15 +1811,26 @@ export const YouTubeBilingualView: React.FC<Props> = ({
           </button>
         </div>
 
-        {showAdPrivacyEntry && (
-          <button
-            type="button"
-            onClick={() => AdManager.showPrivacyOptions()}
-            className="w-full min-h-[40px] text-xs underline underline-offset-2 opacity-80"
+        {/* 隱私權政策（Google Play 要求 App 內也要有連結；原生端會交給外部瀏覽器開啟）與廣告隱私設定 */}
+        <div className="flex items-center justify-center gap-6">
+          <a
+            href={PRIVACY_POLICY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[40px] px-2 inline-flex items-center text-xs underline underline-offset-2 opacity-80"
           >
-            {chineseVariant === 'simplified' ? convertChinese('廣告隱私設定', 'simplified') : '廣告隱私設定'}
-          </button>
-        )}
+            {chineseVariant === 'simplified' ? convertChinese('隱私權政策', 'simplified') : '隱私權政策'}
+          </a>
+          {showAdPrivacyEntry && (
+            <button
+              type="button"
+              onClick={() => AdManager.showPrivacyOptions()}
+              className="min-h-[40px] px-2 text-xs underline underline-offset-2 opacity-80"
+            >
+              {chineseVariant === 'simplified' ? convertChinese('廣告隱私設定', 'simplified') : '廣告隱私設定'}
+            </button>
+          )}
+        </div>
 
         {/* Bottom Utility Bar: Reading Mode, Chinese Variant, Subtitle Font Size & CEFR Difficulty Controls */}
         <ReadingModeAndFontToolbar

@@ -22,6 +22,12 @@ android {
         val useTestAds = (project.findProperty("useTestAds") as String?)
             ?.trim()?.equals("true", ignoreCase = true) ?: false
         buildConfigField("boolean", "USE_TEST_ADS", useTestAds.toString())
+
+        // 同意聲明（UMP）：-PumpDebugEea=true 時把測試裝置當成在歐洲，用來在台灣測試同意視窗。
+        // 只在使用測試廣告的建置生效（見 AdManager），上架版不受影響。
+        val umpDebugEea = (project.findProperty("umpDebugEea") as String?)
+            ?.trim()?.equals("true", ignoreCase = true) ?: false
+        buildConfigField("boolean", "UMP_DEBUG_EEA", umpDebugEea.toString())
     }
 
     signingConfigs {
@@ -127,6 +133,8 @@ dependencies {
 
     // Google Mobile Ads (AdMob - Option C High Monetization: Rewarded & Interstitial Ads)
     implementation("com.google.android.gms:play-services-ads:23.0.0")
+    // Google 同意聲明（UMP）：歐洲經濟區、英國、瑞士要先取得同意才能要求廣告
+    implementation("com.google.android.ump:user-messaging-platform:4.0.0")
 
     // Coroutines & JSON Serialization
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")

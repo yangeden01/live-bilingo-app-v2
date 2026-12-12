@@ -16,6 +16,11 @@ import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
+import com.google.android.ump.ConsentDebugSettings
+import com.google.android.ump.ConsentInformation
+import com.google.android.ump.ConsentRequestParameters
+import com.google.android.ump.UserMessagingPlatform
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * AdManager handles Google AdMob Interstitial and Rewarded Ads.
@@ -29,6 +34,9 @@ import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
  *
  * 另外 MY_TEST_DEVICE_IDS 內的裝置，即使安裝正式版、載入正式廣告單元，
  * AdMob 也只會回傳測試廣告（廣告上有 "Test Ad" 標籤），不會計入正式曝光與點擊。
+ *
+ * 同意聲明（UMP）：每次啟動先更新同意狀態，需要時顯示同意視窗；canRequestAds() 為 true 之後
+ * 才初始化廣告 SDK 並載入廣告。AdMob 後台「隱私權與訊息」要先建立並發布歐洲法規訊息。
  *
  * 正式廣告單元：
  * - Interstitial: ca-app-pub-7732369001198376/1373559240
@@ -61,6 +69,12 @@ object AdManager {
         "9A3921A4E2DFD93008D68E373DF8BD9B", // 開發者手機（由 Play 版取得）
     )
 
+    // 只用於模擬歐洲測試同意視窗（-PumpDebugEea=true）。裝置代碼會隨簽署金鑰改變，這兩組是 debug 版的
+    private val UMP_DEBUG_DEVICE_IDS: List<String> = listOf(
+        "8949BC91C64BF08A78469070E4A68768", // 開發者手機 S25
+        "931102A7EB5EC144A613C7D98C3E6406", // 開發者平板 Tab S8+
+    )
+
     /** true = 使用 Google 測試廣告單元；false = 使用正式廣告單元 */
     private val useTestAdUnits: Boolean = BuildConfig.DEBUG || BuildConfig.USE_TEST_ADS
 
@@ -79,10 +93,83 @@ object AdManager {
     private var rewardedAd: RewardedAd? = null
     private var isRewardedLoading: Boolean = false
 
-    private var isInitialized: Boolean = false
+    /**
+     * 全螢幕廣告顯示中。廣告也是用 WebView 播放，這段期間不可呼叫 WebView.pauseTimers()
+     * （會停掉整個 App 所有 WebView 的計時器），否則廣告會凍結、沒有關閉鈕也不發獎勵。
+     */
+    @Volatile
+    var isFullScreenAdShowing: Boolean = false
 
-    fun initialize(context: Context) {
-        if (isInitialized) return
+    private var consentInformation: ConsentInformation? = null
+    private val sdkInitStarted = AtomicBoolean(false)
+
+    /**
+     * 先取得同意，再啟動廣告。每次建立 Activity 時呼叫。
+     * @param onConsentUpdated 同意狀態更新後呼叫（用來通知網頁是否要顯示「廣告隱私設定」入口）
+     */
+    fun initialize(activity: Activity, onConsentUpdated: () -> Unit = {}) {
+        val info = UserMessagingPlatform.getConsentInformation(activity)
+        consentInformation = info
+
+        val params = ConsentRequestParameters.Builder()
+        if (useTestAdUnits && BuildConfig.UMP_DEBUG_EEA) {
+            val debugSettings = ConsentDebugSettings.Builder(activity)
+                .setDebugGeography(ConsentDebugSettings.DebugGeography.DEBUG_GEOGRAPHY_EEA)
+            (MY_TEST_DEVICE_IDS + UMP_DEBUG_DEVICE_IDS).forEach { debugSettings.addTestDeviceHashedId(it) }
+            params.setConsentDebugSettings(debugSettings.build())
+        }
+
+        info.requestConsentInfoUpdate(
+            activity,
+            params.build(),
+            {
+                if (activity.isFinishing || activity.isDestroyed) return@requestConsentInfoUpdate
+                UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { formError ->
+                    if (formError != null) {
+                        Log.w(TAG, "Consent form error ${formError.errorCode}: ${formError.message}")
+                    }
+                    startAdsIfAllowed(activity.applicationContext)
+                    onConsentUpdated()
+                }
+            },
+            { requestError ->
+                // 離線時沿用先前的同意狀態。注意：AdMob 後台還沒發布同意訊息時也會走到這裡，
+                // 但 canRequestAds() 會是 true、照常放廣告，所以上架前一定要先發布訊息
+                Log.w(TAG, "Consent info update error ${requestError.errorCode}: ${requestError.message}")
+                startAdsIfAllowed(activity.applicationContext)
+                onConsentUpdated()
+            }
+        )
+
+        // 先前已取得同意時不必等網路回應
+        startAdsIfAllowed(activity.applicationContext)
+    }
+
+    private fun canRequestAds(): Boolean = consentInformation?.canRequestAds() == true
+
+    /** 使用者所在地區是否必須提供「廣告隱私設定」入口，讓使用者隨時更改同意。 */
+    fun isPrivacyOptionsRequired(): Boolean =
+        consentInformation?.privacyOptionsRequirementStatus ==
+            ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
+
+    fun showPrivacyOptions(activity: Activity, onClosed: () -> Unit = {}) {
+        Handler(Looper.getMainLooper()).post {
+            UserMessagingPlatform.showPrivacyOptionsForm(activity) { formError ->
+                if (formError != null) {
+                    Log.w(TAG, "Privacy options error ${formError.errorCode}: ${formError.message}")
+                }
+                startAdsIfAllowed(activity.applicationContext)
+                onClosed()
+            }
+        }
+    }
+
+    private fun startAdsIfAllowed(context: Context) {
+        if (!canRequestAds()) {
+            Log.i(TAG, "Ads not started: consent not available yet.")
+            return
+        }
+        if (!sdkInitStarted.compareAndSet(false, true)) return
         Log.i(
             TAG,
             "Ad mode: ${if (useTestAdUnits) "TEST" else "PRODUCTION"} " +
@@ -102,7 +189,6 @@ object AdManager {
         try {
             MobileAds.initialize(context) { initializationStatus ->
                 Log.i(TAG, "Google Mobile Ads initialized successfully: $initializationStatus")
-                isInitialized = true
                 preloadAds(context.applicationContext)
             }
         } catch (e: Exception) {
@@ -120,7 +206,7 @@ object AdManager {
      * Preloads Interstitial Ad
      */
     fun loadInterstitialAd(context: Context) {
-        if (interstitialAd != null || isInterstitialLoading) return
+        if (!canRequestAds() || interstitialAd != null || isInterstitialLoading) return
         isInterstitialLoading = true
         val appContext = context.applicationContext
         val adRequest = AdRequest.Builder().build()
@@ -172,6 +258,7 @@ object AdManager {
             if (ad != null) {
                 ad.fullScreenContentCallback = object : FullScreenContentCallback() {
                     override fun onAdDismissedFullScreenContent() {
+                        isFullScreenAdShowing = false
                         interstitialAd = null
                         lastInterstitialTimeMs = System.currentTimeMillis()
                         Log.i(TAG, "Interstitial ad dismissed by user.")
@@ -180,6 +267,7 @@ object AdManager {
                     }
 
                     override fun onAdFailedToShowFullScreenContent(adError: AdError) {
+                        isFullScreenAdShowing = false
                         interstitialAd = null
                         Log.w(TAG, "Interstitial ad failed to show: ${adError.message}")
                         loadInterstitialAd(activity.applicationContext)
@@ -191,6 +279,7 @@ object AdManager {
                     }
                 }
                 Log.i(TAG, "Calling ad.show(activity) for Interstitial Ad...")
+                isFullScreenAdShowing = true
                 ad.show(activity)
             } else {
                 Log.i(TAG, "Interstitial ad not ready, preloading now for next trigger.")
@@ -204,7 +293,7 @@ object AdManager {
      * Preloads Rewarded Ad
      */
     fun loadRewardedAd(context: Context) {
-        if (rewardedAd != null || isRewardedLoading) return
+        if (!canRequestAds() || rewardedAd != null || isRewardedLoading) return
         isRewardedLoading = true
         val appContext = context.applicationContext
         val adRequest = AdRequest.Builder().build()
@@ -244,6 +333,7 @@ object AdManager {
                 var userEarnedReward = false
                 ad.fullScreenContentCallback = object : FullScreenContentCallback() {
                     override fun onAdDismissedFullScreenContent() {
+                        isFullScreenAdShowing = false
                         rewardedAd = null
                         Log.i(TAG, "Rewarded ad dismissed by user. Earned reward: $userEarnedReward")
                         loadRewardedAd(activity.applicationContext)
@@ -251,6 +341,7 @@ object AdManager {
                     }
 
                     override fun onAdFailedToShowFullScreenContent(adError: AdError) {
+                        isFullScreenAdShowing = false
                         rewardedAd = null
                         Log.w(TAG, "Rewarded ad failed to show: ${adError.message}")
                         loadRewardedAd(activity.applicationContext)
@@ -263,6 +354,7 @@ object AdManager {
                 }
 
                 Log.i(TAG, "Calling ad.show(activity) for Rewarded Ad ($rewardType)...")
+                isFullScreenAdShowing = true
                 ad.show(activity) { rewardItem ->
                     userEarnedReward = true
                     Log.i(TAG, "User earned reward: ${rewardItem.type} (${rewardItem.amount}) for $rewardType")

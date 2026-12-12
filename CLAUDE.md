@@ -71,6 +71,12 @@ Android 原生外殼以 WebView 載入 React 前端，前端呼叫遠端 Node �
 - AGP 8.5.0、Kotlin 2.0.0、Gradle 8.7、JDK 17、compileSdk/targetSdk 36、minSdk 24。
 - WebView 黑屏問題見 `docs/WEBVIEW_BLACKSCREEN_AND_API_ROOTCAUSE.md`。
 - **背景暫停（僅 `main`）**：`MainActivity.onPause` 在網頁的背景處理跑完後暫停 WebView 與計時器；但桌面小工具正在播放廣播（`isBackgroundAudioActive`）時不暫停。`radio-selfuse` 需要背景播放，**不要移植**這項。
+  - 全螢幕廣告顯示中（`AdManager.isFullScreenAdShowing`）不可呼叫 `pauseTimers()`：它會停掉整個 App 的 WebView，廣告會凍結、沒有關閉鈕也不發獎勵（2.7.7～2.8.2 有此問題）。
+- **廣告規則（僅 `main`）**：
+  - 插頁廣告只在影片自然播完時觸發，不可放在使用者點選動作之後（例如換片）。
+  - 獎勵廣告一律走 `AdManager.requestRewardedAd`，播放前由 `RewardConsentDialog` 說明獎勵並取得同意。
+  - 廣告請求要等 Google 同意聲明（UMP）的 `canRequestAds()`。AdMob 後台沒有發布歐洲法規訊息時，UMP 仍會放行廣告，所以**上架前要先發布訊息**。
+  - 在台灣測試同意視窗：`./gradlew assembleDebug -PumpDebugEea=true`（只在測試廣告的建置、已登記的測試裝置有效）。
 - WebView 渲染程序崩潰時銷毀舊 WebView 並 `recreate()` Activity（舊做法對死掉的 WebView 再 `loadUrl` 會黑屏）。
 - 應用程式內更新下載完成後詢問是否重新啟動；選「稍後」就在 App 進入背景（且沒在播放廣播）時安裝。
 - 翻譯全部失敗時回傳空字串（畫面顯示未翻譯），不再回傳寫死的假中文或英文原文。

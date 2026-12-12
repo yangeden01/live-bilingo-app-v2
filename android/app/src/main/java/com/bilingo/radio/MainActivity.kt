@@ -182,7 +182,7 @@ class MainActivity : ComponentActivity() {
         }
 
         try {
-            com.bilingo.radio.ads.AdManager.initialize(this)
+            com.bilingo.radio.ads.AdManager.initialize(this) { notifyWebViewOfPrivacyOptions() }
         } catch (e: Exception) {
             android.util.Log.e("MainActivity", "AdManager init note: ${e.message}")
         }
@@ -228,6 +228,21 @@ class MainActivity : ComponentActivity() {
                 startActivity(intent)
             } catch (err: Exception) {
                 err.printStackTrace()
+            }
+        }
+    }
+
+    /** 同意狀態更新後，通知網頁是否要顯示「廣告隱私設定」。 */
+    fun notifyWebViewOfPrivacyOptions() {
+        val required = com.bilingo.radio.ads.AdManager.isPrivacyOptionsRequired()
+        runOnUiThread {
+            try {
+                activeWebView?.evaluateJavascript(
+                    "window.postMessage({ type: 'AD_PRIVACY_OPTIONS', required: $required }, '*');",
+                    null
+                )
+            } catch (e: Exception) {
+                e.printStackTrace()
             }
         }
     }
@@ -455,6 +470,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         isAppInForeground = true
         currentInstance = this
+        // 主畫面回到前景就代表廣告已關閉；避免旗標殘留，讓背景省電失效
+        com.bilingo.radio.ads.AdManager.isFullScreenAdShowing = false
         try {
             activeWebView?.resumeTimers()
             activeWebView?.onResume()
@@ -532,7 +549,10 @@ class MainActivity : ComponentActivity() {
                 if (!isAppInForeground && !isBackgroundAudioActive()) {
                     try {
                         webView.onPause()
-                        webView.pauseTimers()
+                        // pauseTimers() 會停掉整個 App 的 WebView，包含正在播放的全螢幕廣告
+                        if (!com.bilingo.radio.ads.AdManager.isFullScreenAdShowing) {
+                            webView.pauseTimers()
+                        }
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }

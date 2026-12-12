@@ -318,6 +318,17 @@ export const YouTubeBilingualView: React.FC<Props> = ({
     };
   }, []);
 
+  // 廣告隱私設定入口：原生端取得同意狀態後才知道要不要顯示
+  const [showAdPrivacyEntry, setShowAdPrivacyEntry] = useState<boolean>(() => AdManager.isPrivacyOptionsRequired());
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type === 'AD_PRIVACY_OPTIONS') setShowAdPrivacyEntry(Boolean(e.data.required));
+    };
+    window.addEventListener('message', onMessage);
+    setShowAdPrivacyEntry(AdManager.isPrivacyOptionsRequired());
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
   const handleOpenVipPass = async () => {
     if (AdManager.isVipAdFree()) {
       const mins = AdManager.getVipRemainingMinutes();
@@ -327,15 +338,17 @@ export const YouTubeBilingualView: React.FC<Props> = ({
       setTimeout(() => setSaveToast(null), 3000);
       return;
     }
-    setSaveToast('⏳ 正在為您載入贊助短片...');
-    const success = await AdManager.requestRewardedAd('vip_pass');
+    const result = await AdManager.requestRewardedAd('vip_pass');
     const isNowVip = AdManager.isVipAdFree();
-    if (success || isNowVip) {
+    if (result === 'declined' && !isNowVip) return;
+    if (result === 'earned' || isNowVip) {
       setIsVipAdFree(true);
       setVipRemainingMins(AdManager.getVipRemainingMinutes());
       setSaveToast('🎉 成功解鎖 2 小時 VIP 免插頁廣告特權！');
+    } else if (result === 'unavailable') {
+      setSaveToast('目前沒有可播放的廣告，請稍後再試');
     } else {
-      setSaveToast('完整觀看 30 秒贊助短片即可解鎖 2 小時 VIP 免廣告');
+      setSaveToast('廣告沒有看完，這次沒有獲得免廣告時間');
     }
     setTimeout(() => setSaveToast(null), 3500);
   };
@@ -348,9 +361,12 @@ export const YouTubeBilingualView: React.FC<Props> = ({
     }
 
     if (!AdManager.hasExportAccess()) {
-      const confirmed = await AdManager.requestRewardedAd('export_notes');
-      if (!confirmed) {
-        setSaveToast('觀看 1 則短片即可解鎖 24 小時無限制筆記匯出');
+      const result = await AdManager.requestRewardedAd('export_notes');
+      if (result === 'declined') return;
+      if (result !== 'earned') {
+        setSaveToast(
+          result === 'unavailable' ? '目前沒有可播放的廣告，請稍後再試' : '廣告沒有看完，尚未解鎖筆記匯出'
+        );
         setTimeout(() => setSaveToast(null), 3000);
         return;
       }
@@ -635,10 +651,6 @@ export const YouTubeBilingualView: React.FC<Props> = ({
 
   // Unified loader when a video is selected (via news modal, saved urls, history, or input)
   const startLoadingVideoWithAutoPlay = useCallback((targetVid: string, targetUrl: string, targetTitle?: string) => {
-    // If switching from an existing video to a different one, check interstitial ad frequency cap
-    if (activeVideoId && activeVideoId !== targetVid) {
-      AdManager.triggerInterstitialAd('video_switch');
-    }
     setUrlInput(targetUrl);
     setUrlInputError(null);
     setIsAutoPlayPending(true);
@@ -1767,11 +1779,11 @@ export const YouTubeBilingualView: React.FC<Props> = ({
                 ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
                 : 'bg-stone-800/80 hover:bg-stone-800 border-stone-700 text-stone-200 hover:text-amber-300'
             }`}
-            title={isVipAdFree ? `VIP 免廣告剩餘 ${vipRemainingMins} 分鐘` : '觀看 30 秒贊助影片，享 2 小時 VIP 免插頁廣告特權'}
+            title={isVipAdFree ? `VIP 免廣告剩餘 ${vipRemainingMins} 分鐘` : '看完一則廣告影片，2 小時不出現插頁廣告'}
           >
             <Crown className={`w-4 h-4 shrink-0 ${isVipAdFree ? 'text-amber-400 fill-amber-400 animate-pulse' : 'text-amber-400'}`} />
             <span className="truncate">
-              {isVipAdFree ? `VIP 免廣告 (${vipRemainingMins}m)` : '領取 2hr VIP 免廣告'}
+              {isVipAdFree ? `VIP 免廣告 (${vipRemainingMins}m)` : '換 2hr 免廣告'}
             </span>
           </button>
 
@@ -1795,6 +1807,16 @@ export const YouTubeBilingualView: React.FC<Props> = ({
             <span className="truncate">匯出雙語筆記</span>
           </button>
         </div>
+
+        {showAdPrivacyEntry && (
+          <button
+            type="button"
+            onClick={() => AdManager.showPrivacyOptions()}
+            className="w-full min-h-[40px] text-xs underline underline-offset-2 opacity-80"
+          >
+            {chineseVariant === 'simplified' ? convertChinese('廣告隱私設定', 'simplified') : '廣告隱私設定'}
+          </button>
+        )}
 
         {/* Bottom Utility Bar: Reading Mode, Chinese Variant, Subtitle Font Size & CEFR Difficulty Controls */}
         <ReadingModeAndFontToolbar

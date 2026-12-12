@@ -344,6 +344,14 @@ class WebAppInterface(
     fun onStationPlaybackChanged(streamUrl: String, stationName: String, isPlaying: Boolean) {
         Handler(Looper.getMainLooper()).post {
             try {
+                if (RadioForegroundService.isNativeSessionInBackground()) {
+                    // 原生播放器在背景播放：不啟動字幕辨識，也不讓網頁改動播放狀態
+                    if (!isPlaying) {
+                        currentPlayingStreamUrl = ""
+                        sttManager.stop()
+                    }
+                    return@post
+                }
                 if (stationName.isNotBlank()) {
                     lastKnownStationName = stationName
                 }
@@ -359,11 +367,13 @@ class WebAppInterface(
                     }
                     RadioForegroundService.onWebViewStartedPlayback(context, displayName)
                     RadioForegroundService.updateNotificationInfo(context, displayName, true)
+                    com.bilingo.radio.widget.RadioAppWidgetProvider.saveStreamUrl(context, displayName, streamUrl)
                     com.bilingo.radio.widget.RadioAppWidgetProvider.updateWidget(
                         context,
                         displayName,
                         true,
-                        playbackState = com.bilingo.radio.widget.RadioAppWidgetProvider.STATE_PLAYING
+                        RadioForegroundService.lastSleepMinutes,
+                        playbackState = RadioForegroundService.currentPlaybackState
                     )
                 } else {
                     currentPlayingStreamUrl = ""
@@ -375,6 +385,7 @@ class WebAppInterface(
                         context,
                         displayName,
                         false,
+                        RadioForegroundService.lastSleepMinutes,
                         playbackState = com.bilingo.radio.widget.RadioAppWidgetProvider.STATE_PAUSED
                     )
                 }
@@ -510,6 +521,7 @@ class WebAppInterface(
     fun updatePlayerNotification(stationName: String, isPlaying: Boolean) {
         Handler(Looper.getMainLooper()).post {
             try {
+                if (RadioForegroundService.isNativeSessionInBackground()) return@post
                 if (isPlaying) {
                     RadioForegroundService.onWebViewStartedPlayback(context, stationName)
                 }
@@ -535,11 +547,12 @@ class WebAppInterface(
     fun updateWidgetPlaybackStatus(stationName: String, isPlaying: Boolean, sleepMinutes: Int, status: String) {
         Handler(Looper.getMainLooper()).post {
             try {
+                if (RadioForegroundService.isNativeSessionInBackground()) return@post
                 if (stationName.isNotBlank()) {
                     lastKnownStationName = stationName
                 }
                 val displayName = if (stationName.isNotBlank()) stationName else lastKnownStationName
-                RadioForegroundService.updateNotificationInfo(context, displayName, isPlaying, sleepMinutes)
+                RadioForegroundService.updateNotificationInfo(context, displayName, isPlaying, sleepMinutes, playbackState = status)
                 com.bilingo.radio.widget.RadioAppWidgetProvider.updateWidget(
                     context,
                     displayName,

@@ -85,15 +85,15 @@ class RadioAppWidgetProvider : AppWidgetProvider() {
     private fun sendMediaAction(context: Context, serviceAction: String) {
         try {
             val mainActivity = MainActivity.currentInstance
-            val isAppAlive = mainActivity?.activeWebView != null
 
-            if (isAppAlive && mainActivity != null) {
-                // 1. App is alive in foreground or background: directly dispatch to MainActivity's WebView!
+            if (mainActivity?.activeWebView != null && MainActivity.isForeground()) {
+                // 1. App is in foreground: directly dispatch to MainActivity's WebView!
                 mainActivity.dispatchMediaControl(serviceAction)
                 // Ensure native ExoPlayer is never running when WebView is managing audio
                 RadioForegroundService.stopNativePlayer()
             } else {
-                // 2. Cold started (app killed or not started): run directly via RadioForegroundService native ExoPlayer
+                // 2. App 在背景、已關閉或尚未啟動：交給 RadioForegroundService 的原生播放器
+                //    （背景網頁會被系統凍結，交給 WebView 會沒有聲音）
                 // DO NOT launch MainActivity (keeps app in background, 0 ASR usage, no popups)
                 val serviceIntent = Intent(context, RadioForegroundService::class.java).apply {
                     action = serviceAction
@@ -115,6 +115,7 @@ class RadioAppWidgetProvider : AppWidgetProvider() {
         const val PREFS_NAME = "bilingo_widget_prefs"
         const val KEY_STATION_NAME = "widget_station_name"
         const val KEY_STREAM_URL = "widget_stream_url"
+        const val KEY_STREAM_URL_STATION = "widget_stream_url_station"
         const val KEY_IS_PLAYING = "widget_is_playing"
         const val KEY_SLEEP_MINUTES = "widget_sleep_minutes"
         const val KEY_PLAYBACK_STATE = "widget_playback_state"
@@ -128,6 +129,15 @@ class RadioAppWidgetProvider : AppWidgetProvider() {
         const val ACTION_WIDGET_PREV_STATION = "com.bilingo.radio.widget.ACTION_PREV_STATION"
         const val ACTION_WIDGET_NEXT_STATION = "com.bilingo.radio.widget.ACTION_NEXT_STATION"
         const val ACTION_WIDGET_SLEEP_TIMER = "com.bilingo.radio.widget.ACTION_SLEEP_TIMER"
+
+        /** 記住電台目前的串流網址，供原生播放器在背景播放同一台。 */
+        fun saveStreamUrl(context: Context, stationName: String, streamUrl: String) {
+            if (stationName.isBlank() || streamUrl.isBlank()) return
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putString(KEY_STREAM_URL, streamUrl)
+                .putString(KEY_STREAM_URL_STATION, stationName)
+                .apply()
+        }
 
         fun updateWidget(
             context: Context,

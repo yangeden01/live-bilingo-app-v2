@@ -43,7 +43,35 @@ class RadioForegroundService : Service() {
     private fun loadPersistedState() {
         val prefs = getSharedPreferences(RadioAppWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
         currentStationName = prefs.getString(RadioAppWidgetProvider.KEY_STATION_NAME, DEFAULT_STATIONS[0].name) ?: DEFAULT_STATIONS[0].name
-        currentStreamUrl = prefs.getString(RadioAppWidgetProvider.KEY_STREAM_URL, DEFAULT_STATIONS[0].streamUrl) ?: DEFAULT_STATIONS[0].streamUrl
+        // 存下來的網址只有在屬於同一個電台時才能用，否則依電台名稱查預設網址
+        val savedUrl = prefs.getString(RadioAppWidgetProvider.KEY_STREAM_URL, "") ?: ""
+        val savedUrlStation = prefs.getString(RadioAppWidgetProvider.KEY_STREAM_URL_STATION, "") ?: ""
+        currentStreamUrl = if (savedUrl.isNotBlank() && savedUrlStation == currentStationName) savedUrl else getUrlForStation(currentStationName)
+    }
+
+    private fun forwardToWebView(action: String) {
+        stopNativePlayer()
+        val listener = mediaControlListener
+        if (listener != null) listener.invoke(action) else broadcastAction(action)
+    }
+
+    /** App 在背景、聲音由 WebView 播放時的暫停。網頁可能已被凍結而無法回報，所以狀態直接在這裡更新。 */
+    private fun pauseWebViewInBackground() {
+        forwardToWebView(ACTION_PAUSE)
+        currentPlaybackState = RadioAppWidgetProvider.STATE_PAUSED
+        RadioAppWidgetProvider.updateWidget(
+            applicationContext,
+            currentStationName,
+            false,
+            lastSleepMinutes,
+            playbackState = RadioAppWidgetProvider.STATE_PAUSED
+        )
+        updateNotificationState(currentStationName, "⏸ 廣播已暫停 • 點擊繼續播放", false)
+    }
+
+    private fun playPersistedStationNatively() {
+        loadPersistedState()
+        playStationNatively(currentStationName, currentStreamUrl)
     }
 
     private fun initExoPlayerIfNeeded() {
@@ -131,6 +159,10 @@ class RadioForegroundService : Service() {
     private fun playStationNatively(stationName: String, url: String) {
         currentStationName = stationName
         currentStreamUrl = if (url.isNotBlank()) url else getUrlForStation(stationName)
+        RadioAppWidgetProvider.saveStreamUrl(applicationContext, currentStationName, currentStreamUrl)
+        // App 還留在背景時，先讓 WebView 內的廣播、影片與字幕辨識停下，避免聲音重疊
+        MainActivity.currentInstance?.pauseWebViewMediaForNativePlayback()
+        nativeOwnsPlayback = true
         currentIsPlaying = true
         currentPlaybackState = RadioAppWidgetProvider.STATE_BUFFERING
         acquireWakeLock()
@@ -187,6 +219,9 @@ class RadioForegroundService : Service() {
     }
 
     fun stopNativePlayer() {
+        // 聲音不是原生播放器在播時不要動狀態，否則會把 WebView 的「播放中」洗掉
+        if (!nativeOwnsPlayback) return
+        nativeOwnsPlayback = false
         currentIsPlaying = false
         currentPlaybackState = RadioAppWidgetProvider.STATE_PAUSED
         releaseWakeLock()
@@ -204,6 +239,8 @@ class RadioForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         val isAppAlive = MainActivity.currentInstance?.activeWebView != null
+        // 網頁在背景約 1 分鐘後會被系統凍結、載不到串流，所以只有 App 在前景才交給 WebView 播放
+        val canUseWebView = isAppAlive && MainActivity.isForeground()
 
         when (action) {
             ACTION_STOP -> {
@@ -215,61 +252,40 @@ class RadioForegroundService : Service() {
                     }
                 }
                 stopNativePlayer()
+                currentIsPlaying = false
+                currentPlaybackState = RadioAppWidgetProvider.STATE_PAUSED
+                RadioAppWidgetProvider.updateWidget(
+                    applicationContext,
+                    currentStationName,
+                    false,
+                    lastSleepMinutes,
+                    playbackState = RadioAppWidgetProvider.STATE_PAUSED
+                )
                 releaseWakeLock()
                 stopForegroundService()
                 return START_NOT_STICKY
             }
             ACTION_TOGGLE_PLAY -> {
-                if (isAppAlive) {
-                    // App is alive in foreground or background: WebView controls HTML5 audio & subtitles
-                    stopNativePlayer()
-                    if (mediaControlListener != null) {
-                        mediaControlListener?.invoke(ACTION_TOGGLE_PLAY)
-                    } else {
-                        broadcastAction(ACTION_TOGGLE_PLAY)
-                    }
-                } else {
-                    // Cold start: App is NOT alive, run directly via native ExoPlayer (0 ASR cost, no app launch)
-                    if (currentIsPlaying || exoPlayer?.isPlaying == true) {
-                        pauseNativePlayer()
-                    } else {
-                        loadPersistedState()
-                        playStationNatively(currentStationName, currentStreamUrl)
-                    }
+                when {
+                    canUseWebView -> forwardToWebView(ACTION_TOGGLE_PLAY)
+                    isWebViewSessionPlaying() -> pauseWebViewInBackground()
+                    currentIsPlaying -> pauseNativePlayer()
+                    else -> playPersistedStationNatively()
                 }
             }
             ACTION_PLAY -> {
-                if (isAppAlive) {
-                    stopNativePlayer()
-                    if (mediaControlListener != null) {
-                        mediaControlListener?.invoke(ACTION_PLAY)
-                    } else {
-                        broadcastAction(ACTION_PLAY)
-                    }
-                } else {
-                    loadPersistedState()
-                    playStationNatively(currentStationName, currentStreamUrl)
-                }
+                if (canUseWebView) forwardToWebView(ACTION_PLAY) else playPersistedStationNatively()
             }
             ACTION_PAUSE -> {
-                if (isAppAlive) {
-                    stopNativePlayer()
-                    if (mediaControlListener != null) {
-                        mediaControlListener?.invoke(ACTION_PAUSE)
-                    } else {
-                        broadcastAction(ACTION_PAUSE)
-                    }
-                } else {
-                    pauseNativePlayer()
+                when {
+                    canUseWebView -> forwardToWebView(ACTION_PAUSE)
+                    isWebViewSessionPlaying() -> pauseWebViewInBackground()
+                    else -> pauseNativePlayer()
                 }
             }
             ACTION_PREV_STATION -> {
-                if (isAppAlive) {
-                    if (mediaControlListener != null) {
-                        mediaControlListener?.invoke(ACTION_PREV_STATION)
-                    } else {
-                        broadcastAction(ACTION_PREV_STATION)
-                    }
+                if (canUseWebView) {
+                    forwardToWebView(ACTION_PREV_STATION)
                 } else {
                     loadPersistedState()
                     val idx = DEFAULT_STATIONS.indexOfFirst { it.name.equals(currentStationName, ignoreCase = true) }
@@ -279,12 +295,8 @@ class RadioForegroundService : Service() {
                 }
             }
             ACTION_NEXT_STATION -> {
-                if (isAppAlive) {
-                    if (mediaControlListener != null) {
-                        mediaControlListener?.invoke(ACTION_NEXT_STATION)
-                    } else {
-                        broadcastAction(ACTION_NEXT_STATION)
-                    }
+                if (canUseWebView) {
+                    forwardToWebView(ACTION_NEXT_STATION)
                 } else {
                     loadPersistedState()
                     val idx = DEFAULT_STATIONS.indexOfFirst { it.name.equals(currentStationName, ignoreCase = true) }
@@ -305,7 +317,9 @@ class RadioForegroundService : Service() {
                     nextMins,
                     playbackState = currentPlaybackState
                 )
-                if (isAppAlive) {
+                // 由 startForegroundService 啟動時必須呼叫 startForeground
+                updateNotificationState(currentStationName, statusTextFor(currentPlaybackState), currentIsPlaying)
+                if (canUseWebView || isWebViewSessionPlaying()) {
                     if (mediaControlListener != null) {
                         mediaControlListener?.invoke(ACTION_SLEEP_TIMER)
                     } else {
@@ -314,20 +328,26 @@ class RadioForegroundService : Service() {
                 }
             }
             ACTION_UPDATE_STATE, ACTION_START -> {
+                if (isNativeSessionInBackground()) {
+                    // WebView 遲到的回報不得蓋掉原生播放器的狀態
+                    updateNotificationState(currentStationName, statusTextFor(currentPlaybackState), currentIsPlaying)
+                    return START_NOT_STICKY
+                }
                 val station = intent.getStringExtra(EXTRA_STATION_NAME) ?: currentStationName
                 val isPlaying = intent.getBooleanExtra(EXTRA_IS_PLAYING, currentIsPlaying)
                 if (isPlaying && isAppAlive) {
                     // WebView is actively playing, ensure native player is stopped
                     stopNativePlayer()
                 }
-                updateNotificationState(station, if (isPlaying) "🟢 正在播放雙語即時電台 • 點擊可返回" else "⏸ 廣播已暫停 • 點擊繼續播放", isPlaying)
+                val displayState = stateForWebViewReport(isPlaying)
+                updateNotificationState(station, statusTextFor(displayState), isPlaying)
                 try {
                     RadioAppWidgetProvider.updateWidget(
                         this,
                         station,
                         isPlaying,
                         lastSleepMinutes,
-                        playbackState = if (isPlaying) RadioAppWidgetProvider.STATE_PLAYING else RadioAppWidgetProvider.STATE_PAUSED
+                        playbackState = displayState
                     )
                 } catch (e: Exception) {
                     android.util.Log.w("RadioForegroundService", "Failed to update widget on update state: ${e.message}")
@@ -336,6 +356,13 @@ class RadioForegroundService : Service() {
         }
 
         return START_NOT_STICKY
+    }
+
+    private fun statusTextFor(state: String): String = when (state) {
+        RadioAppWidgetProvider.STATE_PLAYING -> "🟢 正在播放雙語即時電台 • 點擊可返回"
+        RadioAppWidgetProvider.STATE_BUFFERING -> "🔄 正在連線電台..."
+        RadioAppWidgetProvider.STATE_ERROR -> "⚠️ 無法播放電台，請檢查網路"
+        else -> "⏸ 廣播已暫停 • 點擊繼續播放"
     }
 
     private fun broadcastAction(action: String) {
@@ -500,6 +527,8 @@ class RadioForegroundService : Service() {
         if (activeInstance == this) {
             activeInstance = null
         }
+        // 狀態存在靜態欄位，服務結束時要清掉，否則下次按播放會被當成暫停
+        stopNativePlayer()
         releaseWakeLock()
         try {
             exoPlayer?.release()
@@ -579,6 +608,10 @@ class RadioForegroundService : Service() {
         @Volatile
         var currentPlaybackState: String = RadioAppWidgetProvider.STATE_PAUSED
 
+        /** 目前的廣播（播放中或暫停）是否由原生播放器負責；false 表示由 WebView 負責。 */
+        @Volatile
+        var nativeOwnsPlayback: Boolean = false
+
         private var lastUpdateTime: Long = 0L
         private val sleepTimerHandler = Handler(Looper.getMainLooper())
         private var sleepTimerRunnable: Runnable? = null
@@ -592,7 +625,20 @@ class RadioForegroundService : Service() {
             } catch (_: Exception) {}
         }
 
-        fun isNativePlaying(): Boolean = currentIsPlaying
+        fun isNativePlaying(): Boolean = nativeOwnsPlayback && currentIsPlaying
+
+        /** App 在背景且由原生播放器負責時，WebView 的狀態回報都不算數。 */
+        fun isNativeSessionInBackground(): Boolean = nativeOwnsPlayback && !MainActivity.isForeground()
+
+        private fun isWebViewSessionPlaying(): Boolean =
+            MainActivity.currentInstance?.activeWebView != null && currentIsPlaying && !nativeOwnsPlayback
+
+        /** WebView 只說「要播放」還不代表有聲音；要等它明確回報 PLAYING 才顯示播放中。 */
+        private fun stateForWebViewReport(isPlaying: Boolean): String = when {
+            !isPlaying -> RadioAppWidgetProvider.STATE_PAUSED
+            currentPlaybackState == RadioAppWidgetProvider.STATE_PLAYING -> RadioAppWidgetProvider.STATE_PLAYING
+            else -> RadioAppWidgetProvider.STATE_BUFFERING
+        }
 
         fun setSleepTimerMinutes(context: Context, minutes: Int) {
             lastSleepMinutes = minutes
@@ -632,11 +678,11 @@ class RadioForegroundService : Service() {
         }
 
         fun onWebViewStartedPlayback(context: Context, stationName: String) {
-            currentStationName = stationName
-            currentIsPlaying = true
-            currentPlaybackState = RadioAppWidgetProvider.STATE_PLAYING
             // Critical: Ensure native ExoPlayer is stopped immediately so it never plays simultaneously with WebView
             stopNativePlayer()
+            currentStationName = stationName
+            currentIsPlaying = true
+            currentPlaybackState = stateForWebViewReport(true)
             // WebView has taken over audio playback, notify service
             try {
                 val intent = Intent(context, RadioForegroundService::class.java).apply {
@@ -654,15 +700,16 @@ class RadioForegroundService : Service() {
             }
         }
 
-        fun updateNotificationInfo(context: Context, stationName: String, isPlaying: Boolean, sleepMinutes: Int = lastSleepMinutes) {
+        fun updateNotificationInfo(context: Context, stationName: String, isPlaying: Boolean, sleepMinutes: Int = lastSleepMinutes, playbackState: String? = null) {
             val now = System.currentTimeMillis()
             lastSleepMinutes = sleepMinutes
-            if (stationName == currentStationName && isPlaying == currentIsPlaying && (now - lastUpdateTime < 1000)) {
+            val newState = playbackState ?: stateForWebViewReport(isPlaying)
+            if (stationName == currentStationName && isPlaying == currentIsPlaying && newState == currentPlaybackState && (now - lastUpdateTime < 1000)) {
                 return
             }
             currentStationName = stationName
             currentIsPlaying = isPlaying
-            currentPlaybackState = if (isPlaying) RadioAppWidgetProvider.STATE_PLAYING else RadioAppWidgetProvider.STATE_PAUSED
+            currentPlaybackState = newState
             lastUpdateTime = now
 
             try {

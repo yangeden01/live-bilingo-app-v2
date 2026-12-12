@@ -411,6 +411,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** 原生播放器在背景接手前，停下 WebView 內的廣播、字幕辨識與 YouTube 影片。 */
+    fun pauseWebViewMediaForNativePlayback() {
+        if (activeWebView == null) return
+        dispatchMediaControl(RadioForegroundService.ACTION_PAUSE)
+        runOnUiThread {
+            activeWebView?.evaluateJavascript(
+                "(function(){ try { window.dispatchEvent(new CustomEvent('youtube-pause')); } catch(e){} })();",
+                null
+            )
+        }
+    }
+
     fun dispatchMediaControl(action: String) {
         runOnUiThread {
             try {

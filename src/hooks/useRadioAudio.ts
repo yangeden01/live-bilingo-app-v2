@@ -406,6 +406,9 @@ export function useRadioAudio({
     }
     prevStationIdRef.current = activeStation.id;
 
+    // YouTube 模式下同步電台時只換台，不啟動廣播
+    if (!isActiveRef.current) return;
+
     // Set playback intent so watchdog monitors and keeps stream active
     userPlaybackIntentRef.current = true;
     playbackStatusRef.current = 'BUFFERING';
@@ -468,6 +471,9 @@ export function useRadioAudio({
         }
       } catch (e) {}
     } else {
+      // YouTube 模式下不會有廣播聲，不能啟動字幕辨識或回報播放中
+      if (!isActiveRef.current) return;
+
       onClearSubtitleQueueRef.current?.();
 
       fetch(getApiUrl('/api/clear-buffer'), { method: 'POST' }).catch(() => {});
@@ -627,18 +633,33 @@ export function useRadioAudio({
   }, [setPlaybackStatus]);
 
   const playPlaybackAction = useCallback(() => {
+    if (!isActiveRef.current) {
+      // YouTube 模式：廣播不會播放，把 widget 與通知改回暫停
+      try {
+        (window as any).AndroidBridge?.updatePlayerNotification?.(activeStationRef.current.name, false);
+      } catch (e) {}
+      return;
+    }
     userPlaybackIntentRef.current = true;
     needsSubtitleWakeupOnForegroundRef.current = false;
-    if (playbackStatusRef.current !== 'PLAYING') {
-      playbackStatusRef.current = 'PLAYING';
-      setPlaybackStatus('PLAYING');
-    }
     const audio = audioRef.current;
-    if (audio && (audio.paused || audio.readyState < 2)) {
-      safePlay(audio);
+    const isAudible = Boolean(audio && !audio.paused && audio.readyState >= 2);
+    // 還沒有聲音時只能顯示連線中，等 safePlay 成功才改為播放中
+    const nextStatus = isAudible ? 'PLAYING' : 'BUFFERING';
+    if (playbackStatusRef.current !== nextStatus) {
+      playbackStatusRef.current = nextStatus;
+      setPlaybackStatus(nextStatus);
+    }
+    if (audio && !isAudible) {
+      if (audio.error || audio.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
+        // 背景凍結時串流已中斷，對失敗的來源呼叫 play() 不會恢復，要重新載入
+        triggerFreshStreamReconnect();
+      } else {
+        safePlay(audio);
+      }
     }
     window.dispatchEvent(new CustomEvent('app-foreground-wakeup-subtitles'));
-  }, [safePlay, setPlaybackStatus]);
+  }, [safePlay, setPlaybackStatus, triggerFreshStreamReconnect]);
 
   // Expose global direct control API on window for native Android (Widget, Notifications, LockScreen)
   useEffect(() => {

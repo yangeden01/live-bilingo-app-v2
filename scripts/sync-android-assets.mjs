@@ -17,6 +17,7 @@ const EXCLUDE = [
   'upload_certificate.pem',
   'test-fixed.png',
   'app-ads.txt',           // 網站用，不需要放進 APK
+  'privacy.html',          // 由 GitHub Pages 發布，App 內以外部瀏覽器開啟
   'store-assets',          // Play 商店宣傳圖
   'google-play-feature-graphic-1024x500.png',
   'google-play-icon-512x512.png',

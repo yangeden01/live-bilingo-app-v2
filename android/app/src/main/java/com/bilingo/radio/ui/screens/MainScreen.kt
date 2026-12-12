@@ -972,6 +972,27 @@ class WebAppInterface(
         return com.bilingo.radio.ads.AdManager.isRewardedAdReady()
     }
 
+    /** 背景載入廣告（不顯示）。尚未取得同意時不會要求廣告。 */
+    @JavascriptInterface
+    fun preloadAds() {
+        Handler(Looper.getMainLooper()).post {
+            com.bilingo.radio.ads.AdManager.preloadAds(context)
+        }
+    }
+
+    @JavascriptInterface
+    fun isAdPrivacyOptionsRequired(): Boolean {
+        return com.bilingo.radio.ads.AdManager.isPrivacyOptionsRequired()
+    }
+
+    @JavascriptInterface
+    fun showAdPrivacyOptions() {
+        val activity = context.findMainActivity() ?: MainActivity.currentInstance ?: return
+        com.bilingo.radio.ads.AdManager.showPrivacyOptions(activity) {
+            activity.notifyWebViewOfPrivacyOptions()
+        }
+    }
+
     @JavascriptInterface
     fun isInterstitialAdReady(): Boolean {
         return com.bilingo.radio.ads.AdManager.isInterstitialAdReady()

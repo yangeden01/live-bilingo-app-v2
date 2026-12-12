@@ -8,6 +8,7 @@ export const REWARD_FEATURES: Record<RewardType, RewardFeatureInfo> = {
     badge: '最受歡迎',
     icon: '👑',
     durationText: '解鎖 2 小時全站免廣告',
+    rewardText: '2 小時不出現插頁廣告',
   },
   ai_analysis: {
     title: '✨ AI 語境深度解析 & 搭配詞',
@@ -15,6 +16,7 @@ export const REWARD_FEATURES: Record<RewardType, RewardFeatureInfo> = {
     badge: '高效提分',
     icon: '✨',
     durationText: '解鎖 10 次 AI 深度解析',
+    rewardText: '10 次 AI 深度解析',
   },
   export_notes: {
     title: '📝 完整雙語字幕 & 單字筆記匯出',
@@ -22,6 +24,7 @@ export const REWARD_FEATURES: Record<RewardType, RewardFeatureInfo> = {
     badge: '溫習必備',
     icon: '📝',
     durationText: '解鎖 24 小時無限制匯出',
+    rewardText: '24 小時內不限次數匯出雙語筆記',
   },
   unlimited_tts: {
     title: '🔊 原生擬真英語發音無限制聽',
@@ -29,7 +32,19 @@ export const REWARD_FEATURES: Record<RewardType, RewardFeatureInfo> = {
     badge: '口說聽力',
     icon: '🔊',
     durationText: '解鎖 24 小時無限發音',
+    rewardText: '24 小時內不限次數聽發音',
   },
+};
+
+/** earned＝看完並獲得獎勵；declined＝使用者選擇不看；unavailable＝目前沒有可播放的廣告；failed＝沒看完或播放失敗 */
+export type RewardedAdResult = 'earned' | 'declined' | 'unavailable' | 'failed';
+
+type RewardConsentHandler = (type: RewardType) => Promise<boolean>;
+let rewardConsentHandler: RewardConsentHandler | null = null;
+
+/** 由 RewardConsentDialog 註冊。沒有註冊時一律視為不同意，不會播放獎勵廣告。 */
+export const setRewardConsentHandler = (handler: RewardConsentHandler | null): void => {
+  rewardConsentHandler = handler;
 };
 
 const VIP_EXPIRY_KEY = 'bilingo_vip_expiry_ts';
@@ -182,7 +197,9 @@ export class AdManager {
   }
 
   // --- Interstitial Ad Trigger ---
-  static triggerInterstitialAd(source = 'navigation'): boolean {
+  // 只能在內容自然結束時呼叫（目前只有影片播完）。使用者點了某個動作、動作還沒生效前不可放插頁廣告
+  // （例如切換影片）：Google Play 廣告政策「Better Ads Experiences」禁止。
+  static triggerInterstitialAd(source: 'video_ended'): boolean {
     if (this.isVipAdFree()) {
       console.log('[AdManager] VIP Ad-Free active, skipping interstitial.');
       return false;
@@ -220,11 +237,21 @@ export class AdManager {
   }
 
   // --- Rewarded Ad Request ---
-  static async requestRewardedAd(type: RewardType): Promise<boolean> {
+  // 每次播放前都先說明獎勵並取得同意（AdMob 獎勵廣告政策），所有獎勵功能都要走這個入口。
+  static async requestRewardedAd(type: RewardType): Promise<RewardedAdResult> {
     const bridge = getNativeBridge();
 
     if (bridge && typeof bridge.showRewardedAd === 'function') {
-      return new Promise<boolean>((resolve) => {
+      // 沒有可播放的廣告就不詢問，避免使用者同意後什麼都沒發生；順便在背景載入，下次可用
+      if (!this.isNativeRewardedReady()) {
+        try { bridge.preloadAds?.(); } catch (_) {}
+        return 'unavailable';
+      }
+
+      const accepted = rewardConsentHandler ? await rewardConsentHandler(type) : false;
+      if (!accepted) return 'declined';
+
+      return new Promise<RewardedAdResult>((resolve) => {
         const callbackId = 'ad_cb_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
         const win = window as any;
         if (!win.__ad_callbacks) win.__ad_callbacks = {};
@@ -237,7 +264,7 @@ export class AdManager {
             delete win.__ad_callbacks[callbackId];
           }
           window.removeEventListener('message', messageWatcher);
-          resolve(status);
+          resolve(status ? 'earned' : 'failed');
         };
 
         win.__ad_callbacks[callbackId] = (result: any) => {
@@ -300,17 +327,17 @@ export class AdManager {
       });
     }
 
-    // Web fallback: Dispatch custom event to open Web Rewarded Ad Modal
-    return new Promise<boolean>((resolve) => {
+    // Web fallback: Dispatch custom event to open Web Rewarded Ad Modal（視窗本身會先說明再播放）
+    return new Promise<RewardedAdResult>((resolve) => {
       const handler = (e: Event) => {
         const customEvent = e as CustomEvent<{ success: boolean; rewardType: RewardType }>;
         if (customEvent.detail.rewardType === type) {
           window.removeEventListener('WEB_REWARDED_AD_RESULT', handler);
           if (customEvent.detail.success) {
             AdManager.grantReward(type);
-            resolve(true);
+            resolve('earned');
           } else {
-            resolve(false);
+            resolve('declined');
           }
         }
       };
@@ -318,6 +345,23 @@ export class AdManager {
       window.addEventListener('WEB_REWARDED_AD_RESULT', handler);
       window.dispatchEvent(new CustomEvent('SHOW_WEB_REWARDED_MODAL', { detail: { rewardType: type } }));
     });
+  }
+
+  // --- 廣告隱私設定（只有歐洲等規定要提供的地區才顯示入口）---
+  static isPrivacyOptionsRequired(): boolean {
+    try {
+      return Boolean(getNativeBridge()?.isAdPrivacyOptionsRequired?.());
+    } catch {
+      return false;
+    }
+  }
+
+  static showPrivacyOptions(): void {
+    try {
+      getNativeBridge()?.showAdPrivacyOptions?.();
+    } catch (e) {
+      console.error('[AdManager] showAdPrivacyOptions error:', e);
+    }
   }
 
   static isNativeRewardedReady(): boolean {

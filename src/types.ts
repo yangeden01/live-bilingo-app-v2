@@ -156,6 +156,8 @@ export interface RewardFeatureInfo {
   badge: string;
   icon: string;
   durationText: string;
+  /** 播放廣告前的說明對話框用：看完廣告會得到什麼 */
+  rewardText: string;
 }
 
 export const APP_VERSION = 'v2.7.5';

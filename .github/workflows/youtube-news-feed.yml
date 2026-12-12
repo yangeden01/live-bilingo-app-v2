@@ -3,6 +3,9 @@ name: Daily YouTube News Feed
 
 # 每天產生一份共用的新聞探索清單，發布到 GitHub Pages：
 #   https://yangeden01.github.io/live-bilingo-app-v2/youtube-news-feed.json
+# 同時發布隱私權政策（來源 public/privacy.html，Play 商店與 App 內連結都指向這裡）：
+#   https://yangeden01.github.io/live-bilingo-app-v2/privacy.html
+# 每次部署會整站取代，所以兩個檔案一定要一起放進 _site。
 # App 直接下載這份清單，YouTube search 配額全球每天只用約 1,400 單位。
 # 需要：Settings → Pages → Source 設為「GitHub Actions」，以及 Secret「YOUTUBE_API_KEY」。
 # 產生失敗（例如配額用完、驗證通過少於 20 則）時不部署，線上保留前一份清單，App 端可接受 3 天內的清單。
@@ -37,6 +40,9 @@ jobs:
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: node scripts/generate-youtube-news-feed.mjs _site/youtube-news-feed.json
+
+      - name: Add privacy policy
+        run: cp public/privacy.html _site/privacy.html
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

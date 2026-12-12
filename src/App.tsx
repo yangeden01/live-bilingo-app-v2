@@ -6,6 +6,7 @@ import { YouTubeBilingualView } from './components/YouTubeBilingualView';
 import { DictionaryModal } from './components/DictionaryModal';
 import { RewardedAdModal } from './components/RewardedAdModal';
 import { InterstitialAdModal } from './components/InterstitialAdModal';
+import { RewardConsentDialog } from './components/RewardConsentDialog';
 import { ReviewPromptModal } from './components/ReviewPromptModal';
 import { safeApiFetch } from './utils/safeFetch';
 import { isNativeAndroidApp } from './utils/apiUrl';
@@ -886,6 +887,7 @@ export default function App() {
       )}
 
       {/* Option C Monetization Modals: Rewarded & Interstitial Ads */}
+      <RewardConsentDialog />
       <RewardedAdModal />
       <InterstitialAdModal />
       {/* Google Play Store In-App Review Prompt Modal */}

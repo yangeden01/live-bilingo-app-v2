@@ -71,6 +71,12 @@ Android 原生外殼以 WebView 載入 React 前端，前端呼叫遠端 Node �
 - AGP 8.5.0、Kotlin 2.0.0、Gradle 8.7、JDK 17、compileSdk/targetSdk 36、minSdk 24。
 - WebView 黑屏問題見 `docs/WEBVIEW_BLACKSCREEN_AND_API_ROOTCAUSE.md`。
 - **背景暫停（僅 `main`）**：`MainActivity.onPause` 在網頁的背景處理跑完後暫停 WebView 與計時器；但桌面小工具正在播放廣播（`isBackgroundAudioActive`）時不暫停。`radio-selfuse` 需要背景播放，**不要移植**這項。
+  - 全螢幕廣告顯示中（`AdManager.isFullScreenAdShowing`）不可呼叫 `pauseTimers()`：它會停掉整個 App 的 WebView，廣告會凍結、沒有關閉鈕也不發獎勵（2.7.7～2.8.2 有此問題）。
+- **廣告規則（僅 `main`）**：
+  - 插頁廣告只在影片自然播完時觸發，不可放在使用者點選動作之後（例如換片）。
+  - 獎勵廣告一律走 `AdManager.requestRewardedAd`，播放前由 `RewardConsentDialog` 說明獎勵並取得同意。
+  - 廣告請求要等 Google 同意聲明（UMP）的 `canRequestAds()`。AdMob 後台沒有發布歐洲法規訊息時，UMP 仍會放行廣告，所以**上架前要先發布訊息**。
+  - 在台灣測試同意視窗：`./gradlew assembleDebug -PumpDebugEea=true`（只在測試廣告的建置、已登記的測試裝置有效）。
 - WebView 渲染程序崩潰時銷毀舊 WebView 並 `recreate()` Activity（舊做法對死掉的 WebView 再 `loadUrl` 會黑屏）。
 - 應用程式內更新下載完成後詢問是否重新啟動；選「稍後」就在 App 進入背景（且沒在播放廣播）時安裝。
 - 翻譯全部失敗時回傳空字串（畫面顯示未翻譯），不再回傳寫死的假中文或英文原文。
@@ -116,6 +122,7 @@ CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試
 - 驗證通過少於 20 則（例如配額用完）時不部署，線上保留前一份。門檻原本是 30，但多數新聞與脫口秀影片只有自動字幕，API 的 `caption` 為 false，2026-12-04 實測 150 則候選只有 32 則通過，所以降到 20。App 端 `SHARED_FEED_MIN_VIDEOS` 同為 20（282／265 起）；281／264 以前是 30，收到 20～29 則的清單時會改走舊路徑。
 - 頻道清單與過濾規則是從 `YouTubeNewsManager.kt` 移植的，兩邊修改要同步。例外：`EXTRA_CHANNELS`（以 handle 在執行時查頻道 ID，每個 1 單位）與候選上限 50／300（App 端是 20／150）只用於產生清單，App 的舊路徑沒有。
 - 每次執行的記錄有「各頻道（通過／候選）」，長期 0 通過的頻道可以移除，通過率高的可以加進來。
+- 同一個 workflow 也發布隱私權政策 `https://yangeden01.github.io/live-bilingo-app-v2/privacy.html`，來源是 `public/privacy.html`（中英雙語）。Pages 每次部署會整站取代，兩個檔案要一起放。改政策後要等下次排程，或手動執行 workflow 才會上線。App 內「隱私權政策」連結指向這個網址，**不可改路徑**。新增廣告、權限或第三方服務時要同步更新政策與 Play 資料安全表單。
 - 權限只有 `contents: read`，部署工作另有 `pages: write`、`id-token: write`，不會修改或推送程式。
 
 ## 現況

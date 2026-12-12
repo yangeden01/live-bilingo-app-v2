@@ -76,7 +76,7 @@ jobs:
       - name: Show Signing Certificate Fingerprint
         run: |
           AAB=$(find android/app/build/outputs/bundle/release -name "*.aab" | head -1)
-          echo "=== 簽署憑證 SHA-256（自用版與上架版用同一把，應為 95:EB:CD:8A…）==="
+          echo "=== 簽署憑證 SHA-256（自用版與上架版用同一把，應為 8C:C5:8E:38…）==="
           keytool -printcert -jarfile "$AAB" | grep -E "SHA256|Owner"
 
       - name: Upload Release AAB to Artifacts

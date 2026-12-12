@@ -97,7 +97,7 @@ cd android && ./gradlew assembleDebug
 - `scripts/deploy.sh` 已於 2026-11-22 從自用版刪除（`main` 於 2026-11-21 刪除）。
 
 CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試，成功且分支是 `radio-selfuse` 時才發布 APK 到 GitHub Releases（`latest`／`bilingo-radio.apk`；工作分支跑 CI 不會發布）。它**不會**上傳 Play，也**不會**修改或推送程式（2026-11-22 刪除 `ai_self_heal.py` 與 AI Studio 拉取）。權限只有 `contents: write`（發布 Release 用）。
-- 「Show Signing Certificate Fingerprint」步驟印出簽署憑證 SHA-256，應為上傳金鑰 `95:EB:CD:8A…`（自用版與上架版同一把，已安裝的自用版才能直接更新）。
+- 「Show Signing Certificate Fingerprint」步驟印出簽署憑證 SHA-256，應為上傳金鑰 `8C:C5:8E:38…`（自用版與上架版同一把，已安裝的自用版才能直接更新）。
 
 ## 現況
 
@@ -128,7 +128,8 @@ CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試
 ### 簽署
 
 - Play App Signing 已啟用。應用程式簽署金鑰 SHA-256：`A8:96:2A:09…1B:24:BD`。
-- Play 上傳金鑰 SHA-256：`95:EB:CD:8A…83:F9:F1`。CI Secrets 應為這把，但未直接驗證。
+- Play 上傳金鑰 SHA-256：`8C:C5:8E:38…C2:E9:AF:A8`（`CN=Live Bilingo Upload, O=Eden Yang, C=TW`）。2026-11-23 之後在 Play 重設並換進 GitHub Secrets；2026-12-04 以此金鑰簽署的上架版 281 上傳 Play 成功。2026-12-13 於 Play Console 核對一致。
+- 舊上傳金鑰 `95:EB:CD:8A…83:F9:F1` 已停用。自用版 2.6.4（264）起改用新金鑰，無法覆蓋安裝舊金鑰簽署的自用版，要先解除安裝（資料會清除）。
 - **repo 的 `upload_certificate.pem`（`6C:E1:8C:05…`）不是現行上傳憑證，不可用來比對。**
 - 上傳金鑰只放在 GitHub Secrets（`RELEASE_KEYSTORE_BASE64`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_PASSWORD`、`RELEASE_KEY_ALIAS`）。`android/app/ensure_keystore.py` 解碼到 `$RUNNER_TEMP` 並驗證，透過 `RELEASE_KEYSTORE_PATH` 交給 `build.gradle.kts`；缺少或無效時 CI 直接失敗，**不會產生新金鑰**、沒有寫死的預設密碼。debug 版改用 Android 預設 debug 金鑰。
 - 損毀的 `release.keystore`、`temp.p12` 已於 2026-11-22 從自用版刪除；`.gitignore` 排除 `*.keystore`、`*.jks`、`*.p12`。
@@ -146,7 +147,7 @@ CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試
 1. 通過 `npm run lint`、`npm run test:subtitles`。
 2. 遞增 `versionCode`、`versionName`。
 3. 推送 `main`，等 CI 成功。
-4. 確認「Show Upload Key Fingerprint」的 SHA-256 為上傳金鑰 `95:EB:CD:8A…`。
+4. 確認「Show Upload Key Fingerprint」的 SHA-256 為上傳金鑰 `8C:C5:8E:38…`。
 5. 從 Artifacts 下載 `app-release-aab`，上傳內部測試軌。
 6. 實機驗證字幕、翻譯、廣告、後端連線與舊版升級。
 7. 升級到正式版，分階段發布。
@@ -156,5 +157,5 @@ CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試
 
 1. 遞增版本並通過檢查。
 2. 手動 dispatch `build-android.yml`，分支選 `radio-selfuse`。
-3. 確認「Show Signing Certificate Fingerprint」為 `95:EB:CD:8A…`，再從 Artifacts 下載 `app-release-apk`，實機驗證（要能直接覆蓋安裝舊版）。
+3. 確認「Show Signing Certificate Fingerprint」為 `8C:C5:8E:38…`，再從 Artifacts 下載 `app-release-apk`，實機驗證（要能直接覆蓋安裝舊版）。
 4. 檢查 `latest` Release 是否被覆蓋。

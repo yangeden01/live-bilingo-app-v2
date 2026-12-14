@@ -87,6 +87,32 @@ class MainActivity : ComponentActivity() {
     private var isPortraitLockedUntilUpright = false
     private var uprightOrientationListener: OrientationEventListener? = null
 
+    // 網頁有彈出視窗開著時才啟用（見 src/utils/backHandler.ts）：返回鍵只關視窗，不離開 App
+    private val webBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            val webView = activeWebView
+            if (webView == null) {
+                passBackToSystem()
+                return
+            }
+            webView.evaluateJavascript(
+                "!!(window.__bilingoHandleBack && window.__bilingoHandleBack());"
+            ) { handled ->
+                // 網頁沒有東西可關（例如剛重新載入），照系統預設處理，避免返回鍵失效
+                if (handled != "true") passBackToSystem()
+            }
+        }
+
+        private fun passBackToSystem() {
+            isEnabled = false
+            onBackPressedDispatcher.onBackPressed()
+        }
+    }
+
+    fun setWebBackEnabled(enabled: Boolean) {
+        webBackCallback.isEnabled = enabled
+    }
+
     private val fullscreenBackCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             activeWebView?.evaluateJavascript(
@@ -167,6 +193,8 @@ class MainActivity : ComponentActivity() {
             e.printStackTrace()
         }
 
+        // 後加入的優先：全螢幕時先離開全螢幕
+        onBackPressedDispatcher.addCallback(this, webBackCallback)
         onBackPressedDispatcher.addCallback(this, fullscreenBackCallback)
 
         try {

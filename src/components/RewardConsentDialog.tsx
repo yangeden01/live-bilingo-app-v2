@@ -3,6 +3,7 @@ import { RewardType } from '../types';
 import { REWARD_FEATURES, setRewardConsentHandler } from '../utils/adManager';
 import { convertChinese } from '../utils/chineseConverter';
 import { getPersistentItem } from '../utils/persistentStorage';
+import { useBackHandler } from '../utils/backHandler';
 
 /**
  * 播放獎勵廣告前的說明（AdMob 獎勵廣告政策）：每次播放前都要講清楚「看一則廣告」換到什麼，
@@ -43,6 +44,8 @@ export const RewardConsentDialog: React.FC = () => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [rewardType, finish]);
+
+  useBackHandler(rewardType !== null, () => finish(false));
 
   if (!rewardType) return null;
 

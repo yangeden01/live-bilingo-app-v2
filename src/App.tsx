@@ -13,6 +13,7 @@ import { isNativeAndroidApp } from './utils/apiUrl';
 import { vibrateGitPushSuccess, vibrateDetentTick } from './utils/haptics';
 import { getPersistentItem, setPersistentItem } from './utils/persistentStorage';
 import { ReviewManager } from './utils/reviewManager';
+import { useBackHandler } from './utils/backHandler';
 import {
   Youtube,
   CheckCircle2,
@@ -258,6 +259,8 @@ export default function App() {
 
   // Free Local Dictionary Modal State
   const [isDictOpen, setIsDictOpen] = useState(false);
+  useBackHandler(showInstallModal, () => setShowInstallModal(false));
+  useBackHandler(showExitModal, () => setShowExitModal(false));
   const [dictWord, setDictWord] = useState('');
 
   const handleOpenDictionary = useCallback((word?: string) => {

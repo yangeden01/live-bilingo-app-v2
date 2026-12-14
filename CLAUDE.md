@@ -40,7 +40,7 @@
 |---|---|---|
 | 分支 | `main` | `radio-selfuse` |
 | applicationId | `com.bilingo.radio` | `com.bilingo.radio.internal` |
-| 版本 | 283 / 2.8.3 | 265 / 2.6.5 |
+| 版本 | 284 / 2.8.4 | 265 / 2.6.5 |
 | YouTube 模式 | 有 | 有，應與上架版相同 |
 | 廣播即時字幕與翻譯 | 無 | 有 |
 | 廣告 | AdMob 插頁等 | 無 |
@@ -81,6 +81,9 @@ Android 原生外殼以 WebView 載入 React 前端，前端呼叫遠端 Node �
 - 應用程式內更新下載完成後詢問是否重新啟動；選「稍後」就在 App 進入背景（且沒在播放廣播）時安裝。
 - 翻譯全部失敗時回傳空字串（畫面顯示未翻譯），不再回傳寫死的假中文或英文原文。
 - 字幕卡片 `BilingualSubtitleCard` 用 `React.memo`；`YouTubeBilingualView` 以固定參照的回呼（`getCardCallbacks`，透過 ref 讀最新狀態）傳入，新增卡片回呼時要沿用這個模式，否則 memo 失效或讀到舊狀態。
+- **返回鍵**：新增彈出視窗時，要在提前 return 之前呼叫 `useBackHandler(isOpen, onClose)`（`src/utils/backHandler.ts`），否則按返回鍵會直接離開 App。
+- **字典**：例句與音標只用來源真的有的（`src/utils/dictionaryLookup.ts`），查不到就留空，不可用固定句型或拼字代替。舊版存進生字本的假例句由 `src/utils/legacyExamples.ts` 隱藏。
+- **獎勵廣告**：要等廣告關閉才回報結果，等待上限不可短於廣告長度（2.8.3 用 60 秒，看完仍被判定失敗）。
 - 全域例外處理：主執行緒例外一律交給系統（產生當機報告），只略過背景執行緒例外。前景服務每個 `onStartCommand` 路徑都先 `startForeground()`。
 
 ## 建置
@@ -99,6 +102,12 @@ npm run build
 
 ```bash
 npm run test:subtitles
+```
+
+（需要先用 `npm run dev` 開本機後端）
+
+```bash
+npx tsx scripts/verify-user-check.ts
 ```
 
 ```bash
@@ -168,7 +177,7 @@ CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試
 
 - versionCode 寫死在 `android/app/build.gradle.kts`，CI 不會自動遞增。
 - Play 正式版為 283（2.8.3），2026-12-12 審查通過並發布，178 個國家全面推出。控管型發布為開啟：之後每次審查通過，都要到 Play Console「發布總覽」按發布才會上線。
-- 程式碼目前 283（2.8.3，AdMob 合規修正：移除換片插頁廣告、歐洲同意流程、獎勵廣告先說明；修正全螢幕廣告凍結；App 內加隱私權政策連結）。282（2.8.2，未上 Play，修正 5 個新聞頻道 ID：WIRED、CNET、Financial Times、Associated Press、The Economist，原本 RSS 與 API 都回 404；自用版同步為 265／2.6.5）。281（2.8.1，新聞探索改用每日共用清單，並含 11-23 分支 `ccr-4011045b-ofi16b` 的全螢幕字幕大小寫修正；尚未實機測試）。2026-12-04 由工作分支 `ccr-3a97c606-x7kig5` 的 CI 建置後直接送審正式版、全面推出（未經內部測試軌，當時控管型發布為關閉），程式尚未合併進 `main`。280（2.8.0）已被 11-23 那個分支用掉並上傳到 Play，該分支未合併進 `main`。279（2.7.9，manifest 把 `android.hardware.screen.portrait` 標為選用：2.7.8 升級正式版時 Play Console 以「硬體功能需求限制適用範圍」擋下送審）。278（2.7.8，第三組瘦身與清理）已發布到內部測試軌（2026-11-22），實機測試通過。277（2.7.7）為第二組耗電／當機／假翻譯修正。276（2.7.6）為第一組安全修正。2026-11-02 時 Play 正式版為 267（2.6.7），178 個國家全面推出。
+- 程式碼目前 284（2.8.4，麻瓜試用回報修正：獎勵廣告看完不開匯出、返回鍵直接離開 App、字典假例句與假音標、匯出全大寫；並含換片後影片總長修正）。283（2.8.3，AdMob 合規修正：移除換片插頁廣告、歐洲同意流程、獎勵廣告先說明；修正全螢幕廣告凍結；App 內加隱私權政策連結）。282（2.8.2，未上 Play，修正 5 個新聞頻道 ID：WIRED、CNET、Financial Times、Associated Press、The Economist，原本 RSS 與 API 都回 404；自用版同步為 265／2.6.5）。281（2.8.1，新聞探索改用每日共用清單，並含 11-23 分支 `ccr-4011045b-ofi16b` 的全螢幕字幕大小寫修正；尚未實機測試）。2026-12-04 由工作分支 `ccr-3a97c606-x7kig5` 的 CI 建置後直接送審正式版、全面推出（未經內部測試軌，當時控管型發布為關閉），程式尚未合併進 `main`。280（2.8.0）已被 11-23 那個分支用掉並上傳到 Play，該分支未合併進 `main`。279（2.7.9，manifest 把 `android.hardware.screen.portrait` 標為選用：2.7.8 升級正式版時 Play Console 以「硬體功能需求限制適用範圍」擋下送審）。278（2.7.8，第三組瘦身與清理）已發布到內部測試軌（2026-11-22），實機測試通過。277（2.7.7）為第二組耗電／當機／假翻譯修正。276（2.7.6）為第一組安全修正。2026-11-02 時 Play 正式版為 267（2.6.7），178 個國家全面推出。
 
 ## 上架流程
 

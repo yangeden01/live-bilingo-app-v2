@@ -27,6 +27,8 @@ import { convertChinese, ChineseVariant } from '../utils/chineseConverter';
 import { translateEnglishToChinese } from '../utils/clientTranslation';
 import { FlashcardQuizModal } from './FlashcardQuizModal';
 import { vibrateDetentTick } from '../utils/haptics';
+import { useBackHandler } from '../utils/backHandler';
+import { dropLegacyExample } from '../utils/legacyExamples';
 
 interface Props {
   isOpen: boolean;
@@ -308,6 +310,9 @@ export const VocabularyNotebookModal: React.FC<Props> = ({
     return map;
   }, [cachedTranslations]);
 
+  useBackHandler(isOpen, onClose);
+  useBackHandler(isOpen && showClearConfirm, () => setShowClearConfirm(false));
+
   if (!isOpen) return null;
 
   const isLightOrPaper = theme === 'light' || theme === 'paper';
@@ -588,7 +593,7 @@ export const VocabularyNotebookModal: React.FC<Props> = ({
                 const diff = getWordDifficulty(cleanWord);
                 const rawZh = quick?.zh || cached?.zh || '';
                 const posText = quick?.pos || cached?.pos || '';
-                const exampleText = quick?.example || cached?.example || '';
+                const exampleText = quick?.example || dropLegacyExample(cached?.example);
                 const zhText = rawZh ? formatZh(rawZh) : '';
                 const isRevealed = showChinese || revealedWords.has(word);
                 const isSpeakingCurrent = speakingWord === word;

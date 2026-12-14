@@ -29,6 +29,7 @@ import {
   ReadingMode,
 } from '../types';
 import { EVERGREEN_SEED_VIDEOS } from '../data/evergreenYouTubeVideos';
+import { useBackHandler } from '../utils/backHandler';
 
 
 export type NewsModalCategoryTab =
@@ -486,6 +487,8 @@ export const YouTubeNewsDiscoveryModal: React.FC<YouTubeNewsDiscoveryModalProps>
       (v) => normalizeCategory(v.category, v.title, v.channelTitle) === selectedCategory
     );
   }, [validCaptionedVideos, selectedCategory]);
+
+  useBackHandler(isOpen, onClose);
 
   if (!isOpen) return null;
 

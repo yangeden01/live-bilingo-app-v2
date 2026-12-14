@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { X, Copy, Check, Share2, FileText, CheckCircle2, FolderDown } from 'lucide-react';
 import { SubtitleItem } from '../types';
+import { formatSentenceCase, normalizeAllCapitalizedSpeech } from '../utils/textSanitizer';
+import { useBackHandler } from '../utils/backHandler';
 
 interface NotesExportModalProps {
   isOpen: boolean;
@@ -10,6 +12,9 @@ interface NotesExportModalProps {
   videoId: string;
   subtitles: SubtitleItem[];
 }
+
+// 和字幕卡片（BilingualSubtitleCard）用同一套整理，避免匯出變成全大寫
+const toDisplayEnglish = (text: string) => formatSentenceCase(normalizeAllCapitalizedSpeech(text || ''));
 
 export const NotesExportModal: React.FC<NotesExportModalProps> = ({
   isOpen,
@@ -33,6 +38,8 @@ export const NotesExportModal: React.FC<NotesExportModalProps> = ({
     return () => window.removeEventListener('message', handleNativeFileSaved);
   }, []);
 
+  useBackHandler(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const defaultFilename = `Bilingo_Notes_${videoId || 'video'}.txt`;
@@ -51,7 +58,7 @@ export const NotesExportModal: React.FC<NotesExportModalProps> = ({
       const mins = Math.floor(sub.startMs / 60000);
       const secs = Math.floor((sub.startMs % 60000) / 1000);
       const timeStr = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
-      lines.push(`${idx + 1}. [${timeStr}] ${sub.english}`);
+      lines.push(`${idx + 1}. [${timeStr}] ${toDisplayEnglish(sub.english)}`);
       lines.push(`   ${sub.traditionalChinese}`);
       lines.push('');
     });
@@ -255,7 +262,7 @@ export const NotesExportModal: React.FC<NotesExportModalProps> = ({
                       [{timeStr}]
                     </span>
                     <span className="text-stone-200 text-xs sm:text-sm font-sans leading-relaxed">
-                      {sub.english}
+                      {toDisplayEnglish(sub.english)}
                     </span>
                   </div>
                   <div className="text-emerald-400/90 text-xs sm:text-sm font-sans pl-1 leading-relaxed">

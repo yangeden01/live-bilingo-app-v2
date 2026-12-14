@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Star, Heart, X, Sparkles, ExternalLink } from 'lucide-react';
 import { ReviewManager } from '../utils/reviewManager';
+import { useBackHandler } from '../utils/backHandler';
 
 export const ReviewPromptModal: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -24,6 +25,8 @@ export const ReviewPromptModal: React.FC = () => {
   const handleDismiss = () => {
     setIsOpen(false);
   };
+
+  useBackHandler(isOpen, handleDismiss);
 
   if (!isOpen) return null;
 

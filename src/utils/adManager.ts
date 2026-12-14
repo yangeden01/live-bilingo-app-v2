@@ -55,6 +55,7 @@ const LAST_INTERSTITIAL_KEY = 'bilingo_last_interstitial_ts';
 
 // Frequency cap: at least 2 minutes (120s) between interstitial ads
 const MIN_INTERSTITIAL_GAP_MS = 120_000;
+const REWARDED_AD_SAFETY_TIMEOUT_MS = 10 * 60_000;
 
 const getNativeBridge = (): any => {
   if (typeof window === 'undefined') return null;
@@ -256,66 +257,46 @@ export class AdManager {
         const win = window as any;
         if (!win.__ad_callbacks) win.__ad_callbacks = {};
 
+        let isEarned = false;
         let isResolved = false;
+        let safetyTimer: ReturnType<typeof setTimeout> | undefined;
         const doResolve = (status: boolean) => {
           if (isResolved) return;
           isResolved = true;
-          if (win.__ad_callbacks && win.__ad_callbacks[callbackId]) {
-            delete win.__ad_callbacks[callbackId];
-          }
+          clearTimeout(safetyTimer);
+          delete win.__ad_callbacks[callbackId];
           window.removeEventListener('message', messageWatcher);
           resolve(status ? 'earned' : 'failed');
         };
+        const hasVip = () => type === 'vip_pass' && AdManager.isVipAdFree();
 
+        // 獎勵在廣告播放途中就會發放，但要等廣告關掉才回報結果：
+        // 太早回報的話，解鎖提示與匯出畫面會在廣告底下出現又消失，使用者以為沒反應。
         win.__ad_callbacks[callbackId] = (result: any) => {
-          if (result && result.success) {
+          if (result?.success) {
             console.log(`[AdManager] Native rewarded ad completed, granting ${type}`);
-            AdManager.grantReward(type);
-            doResolve(true);
+            if (!isEarned) AdManager.grantReward(type);
+            isEarned = true;
           } else {
-            if (type === 'vip_pass' && AdManager.isVipAdFree()) {
-              console.log('[AdManager] Ad callback returned false but VIP is already active!');
-              doResolve(true);
-            } else {
-              console.log(`[AdManager] Native rewarded ad closed without completion`);
-              doResolve(false);
-            }
+            console.log('[AdManager] Native rewarded ad closed without completion');
+            doResolve(isEarned || hasVip());
           }
         };
 
         const messageWatcher = (e: MessageEvent) => {
-          if (e.data?.type === 'ON_AD_REWARD_EARNED' && e.data?.rewardType === type) {
-            console.log(`[AdManager] messageWatcher received ON_AD_REWARD_EARNED for ${type}`);
-            AdManager.grantReward(type);
-            doResolve(true);
-          } else if (e.data?.type === 'ON_REWARDED_AD_CLOSED' && e.data?.rewardType === type) {
-            console.log(`[AdManager] messageWatcher received ON_REWARDED_AD_CLOSED, earned: ${e.data?.earnedReward}`);
-            if (e.data?.earnedReward || (type === 'vip_pass' && AdManager.isVipAdFree())) {
-              AdManager.grantReward(type);
-              doResolve(true);
-            } else {
-              setTimeout(() => {
-                if (type === 'vip_pass' && AdManager.isVipAdFree()) {
-                  doResolve(true);
-                } else {
-                  doResolve(false);
-                }
-              }, 400);
-            }
+          if (e.data?.rewardType !== type) return;
+          if (e.data.type === 'ON_AD_REWARD_EARNED') {
+            isEarned = true;
+          } else if (e.data.type === 'ON_REWARDED_AD_CLOSED') {
+            // 實際發放由檔案最下方的全域監聽處理
+            doResolve(isEarned || Boolean(e.data.earnedReward) || hasVip());
           }
         };
         window.addEventListener('message', messageWatcher);
 
-        // Safety timeout in case ad fails silently
-        setTimeout(() => {
-          if (!isResolved) {
-            if (type === 'vip_pass' && AdManager.isVipAdFree()) {
-              doResolve(true);
-            } else {
-              doResolve(false);
-            }
-          }
-        }, 60000);
+        // 原生端在廣告關閉或播放失敗時一定會通知。這裡只防通知遺失，不能短於廣告長度：
+        // 一次可能連播兩則，加上商店彈窗會超過 60 秒（2.8.3 用 60 秒，看完仍被判定失敗）。
+        safetyTimer = setTimeout(() => doResolve(isEarned || hasVip()), REWARDED_AD_SAFETY_TIMEOUT_MS);
 
         try {
           window.dispatchEvent(new CustomEvent('youtube-pause-for-ad'));

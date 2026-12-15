@@ -578,7 +578,7 @@ export const VocabularyNotebookModal: React.FC<Props> = ({
                   className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition-all active:scale-95 cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>載入精選廣播生詞（10 個）</span>
+                  <span>載入精選新聞生詞（10 個）</span>
                 </button>
               </div>
             ) : processedWords.length === 0 ? (

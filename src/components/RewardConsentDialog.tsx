@@ -6,7 +6,7 @@ import { getPersistentItem } from '../utils/persistentStorage';
 import { useBackHandler } from '../utils/backHandler';
 
 /**
- * 播放獎勵廣告前的說明（AdMob 獎勵廣告政策）：每次播放前都要講清楚「看一則廣告」換到什麼，
+ * 播放獎勵廣告前的說明（AdMob 獎勵廣告政策）：每次播放前都要講清楚要看多久、換到什麼（Google 有時會連播 2 則，所以不寫「一則」，BLG-17），
  * 由使用者明確按下同意才播放；按「不用了」或點背景都算不同意，不影響其他功能。
  */
 export const RewardConsentDialog: React.FC = () => {
@@ -49,7 +49,7 @@ export const RewardConsentDialog: React.FC = () => {
 
   if (!rewardType) return null;
 
-  const isSimplified = getPersistentItem('radio_chinese_variant') === 'simplified';
+  const isSimplified = getPersistentItem('bilingo_chinese_variant') === 'simplified';
   const t = (text: string) => (isSimplified ? convertChinese(text, 'simplified') : text);
 
   return (
@@ -65,10 +65,10 @@ export const RewardConsentDialog: React.FC = () => {
         onClick={(e) => e.stopPropagation()}
       >
         <h3 id="reward-consent-title" className="text-lg font-bold">
-          {t('要看一則廣告嗎？')}
+          {t('要看廣告嗎？')}
         </h3>
         <p className="mt-2 text-sm leading-relaxed text-stone-300">
-          {t('看完一則廣告影片，就能獲得：')}
+          {t('看完廣告（約 1 分鐘，有時會連續 2 則），就能獲得：')}
         </p>
         <p className="mt-1 text-base font-bold text-amber-400">
           {t(REWARD_FEATURES[rewardType].rewardText)}

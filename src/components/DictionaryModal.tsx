@@ -387,7 +387,7 @@ export const DictionaryModal: React.FC<Props> = ({ isOpen, onClose, initialWord 
       // Stage 1 Immediate Reveal: Show core word card, translation & pronunciation instantly
       setResult({
         word: clean,
-        chineseTranslation: chineseTranslation || '英語廣播重點單字',
+        chineseTranslation: chineseTranslation || '暫時查不到中文釋義',
         meanings: [],
       });
       setLoading(false);
@@ -440,7 +440,7 @@ export const DictionaryModal: React.FC<Props> = ({ isOpen, onClose, initialWord 
       console.error('Dictionary fetch error:', err);
       setResult({
         word: clean,
-        chineseTranslation: '英語廣播重點單字',
+        chineseTranslation: '暫時查不到中文釋義',
         meanings: [],
       });
       setLoading(false);
@@ -510,7 +510,7 @@ export const DictionaryModal: React.FC<Props> = ({ isOpen, onClose, initialWord 
     } catch (e) {}
   };
 
-  const isSimplified = getPersistentItem('radio_chinese_variant') === 'simplified';
+  const isSimplified = getPersistentItem('bilingo_chinese_variant') === 'simplified';
   const formatZh = (text?: string) => {
     if (!text) return '';
     return isSimplified ? convertChinese(text, 'simplified') : text;
@@ -568,7 +568,7 @@ export const DictionaryModal: React.FC<Props> = ({ isOpen, onClose, initialWord 
                     即時標準發音
                   </span>
                 </h2>
-                <p className="text-xs text-blue-100/90">輕點廣播單字即刻查閱音標、中文釋義與真人口音發音</p>
+                <p className="text-xs text-blue-100/90">輕點字幕單字即刻查閱音標、中文釋義與真人口音發音</p>
               </div>
             </div>
             <button
@@ -612,7 +612,7 @@ export const DictionaryModal: React.FC<Props> = ({ isOpen, onClose, initialWord 
 
             {/* Quick Word Suggestion Chips */}
             <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-              <span className="text-slate-400 text-[11px] shrink-0 font-medium">廣播常用詞:</span>
+              <span className="text-slate-400 text-[11px] shrink-0 font-medium">新聞常用詞:</span>
               {COMMON_BROADCAST_WORDS.map((w) => (
                 <button
                   key={w}
@@ -815,7 +815,7 @@ export const DictionaryModal: React.FC<Props> = ({ isOpen, onClose, initialWord 
             ) : (
               <div className="py-12 flex flex-col items-center justify-center text-center text-slate-400">
                 <BookOpen className="w-12 h-12 text-slate-300 dark:text-slate-700 mb-2" />
-                <p className="text-sm font-medium text-slate-600 dark:text-slate-300">請輸入或點擊廣播中的英語單字</p>
+                <p className="text-sm font-medium text-slate-600 dark:text-slate-300">請輸入或點擊字幕中的英語單字</p>
                 <p className="text-xs text-slate-400 mt-1">點擊段落中的任何英文單字，即可自動調閱並立即發音</p>
               </div>
             )}

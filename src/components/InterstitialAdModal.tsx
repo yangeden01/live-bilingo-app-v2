@@ -108,7 +108,7 @@ export const InterstitialAdModal: React.FC = () => {
             onClick={handleOpenVipPass}
             className="text-xs font-bold text-amber-400 hover:text-amber-300 bg-amber-950/50 border border-amber-800/60 px-3 py-1.5 rounded-lg transition"
           >
-            看 1 則短片享 2hr 免廣告
+            看廣告換 2hr 免廣告
           </button>
         </div>
       </div>

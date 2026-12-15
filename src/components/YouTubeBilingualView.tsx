@@ -1782,7 +1782,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
                 ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
                 : 'bg-stone-800/80 hover:bg-stone-800 border-stone-700 text-stone-200 hover:text-amber-300'
             }`}
-            title={isVipAdFree ? `VIP 免廣告剩餘 ${vipRemainingMins} 分鐘` : '看完一則廣告影片，2 小時不出現插頁廣告'}
+            title={isVipAdFree ? `VIP 免廣告剩餘 ${vipRemainingMins} 分鐘` : '看完廣告（約 1 分鐘），2 小時不出現插頁廣告'}
           >
             <Crown className={`w-4 h-4 shrink-0 ${isVipAdFree ? 'text-amber-400 fill-amber-400 animate-pulse' : 'text-amber-400'}`} />
             <span className="truncate">

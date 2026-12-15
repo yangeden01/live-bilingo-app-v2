@@ -4,7 +4,7 @@ import { getPersistentItem, setPersistentItem } from './persistentStorage';
 export const REWARD_FEATURES: Record<RewardType, RewardFeatureInfo> = {
   vip_pass: {
     title: '👑 今日 VIP 免廣告學習卡',
-    description: '觀看 1 則 30 秒贊助短片，即可享受 2 小時完全無插頁廣告的純淨沉浸學習！',
+    description: '看完廣告（約 1 分鐘），即可享受 2 小時完全無插頁廣告的純淨沉浸學習！',
     badge: '最受歡迎',
     icon: '👑',
     durationText: '解鎖 2 小時全站免廣告',

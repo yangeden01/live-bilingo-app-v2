@@ -113,7 +113,7 @@ export const RewardedAdModal: React.FC<RewardedAdModalProps> = ({ onRewardEarned
             <div className="text-right">
               <div className="text-xs text-stone-400">所需條件</div>
               <div className="text-xs font-semibold text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-800/50">
-                觀看 1 則短片
+                看完廣告（約 1 分鐘）
               </div>
             </div>
           </div>

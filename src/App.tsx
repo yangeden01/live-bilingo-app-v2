@@ -14,6 +14,7 @@ import { vibrateGitPushSuccess, vibrateDetentTick } from './utils/haptics';
 import { getPersistentItem, setPersistentItem } from './utils/persistentStorage';
 import { ReviewManager } from './utils/reviewManager';
 import { useBackHandler } from './utils/backHandler';
+import { applyUiChineseVariant } from './utils/uiChineseVariant';
 import {
   Youtube,
   CheckCircle2,
@@ -88,6 +89,11 @@ export default function App() {
     setPersistentItem('bilingo_chinese_variant', chineseVariant);
     setPersistentItem('bilingo_subtitle_font_size', subtitleFontSize);
   }, [readingMode, chineseVariant, subtitleFontSize]);
+
+  // 選簡體時整個介面一起換成簡體，不只字幕（BLG-06）
+  useEffect(() => {
+    applyUiChineseVariant(chineseVariant);
+  }, [chineseVariant]);
 
   // Online / Offline Detection
   useEffect(() => {
@@ -823,7 +829,8 @@ export default function App() {
             }
             aria-label="回到最佳閱讀畫面"
             id={showBackToReadingFab ? 'back-to-reading-mode-fab' : 'scroll-down-to-reading-fab'}
-            className={`fixed right-5 sm:right-7 z-40 p-2.5 sm:p-3 rounded-2xl border backdrop-blur-md cursor-pointer flex flex-col items-center justify-center gap-0.5 select-none transition-colors duration-150 group shadow-2xl ring-2 ${
+            // 底部置中的扁長小膠囊：原本右下角直式大鍵會蓋住「語音對齊」的＋和翻譯文字（BLG-07）
+            className={`fixed z-40 px-3.5 py-2 rounded-full border backdrop-blur-md cursor-pointer flex flex-row items-center justify-center gap-1.5 select-none transition-colors duration-150 group shadow-2xl ring-2 ${
               showBackToReadingFab ? 'ring-rose-500/30' : 'ring-emerald-500/30'
             } ${
               effectiveTheme === 'paper'
@@ -833,7 +840,9 @@ export default function App() {
                 : 'bg-slate-900/90 border-slate-700/90 text-slate-100 hover:bg-slate-800 shadow-[0_10px_28px_rgba(0,0,0,0.65)]'
             }`}
             style={{
-              bottom: 'max(1.25rem, calc(env(safe-area-inset-bottom, 0px) + 1.25rem))',
+              bottom: 'max(0.75rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem))',
+              left: '50%',
+              x: '-50%',
             }}
           >
             {showBackToReadingFab ? (
@@ -850,9 +859,9 @@ export default function App() {
                   }}
                   className="flex items-center justify-center"
                 >
-                  <ArrowUp className="w-5 h-5 text-rose-500 dark:text-rose-400 group-hover:-translate-y-0.5 transition-transform duration-200" />
+                  <ArrowUp className="w-4 h-4 text-rose-500 dark:text-rose-400 group-hover:-translate-y-0.5 transition-transform duration-200" />
                 </motion.div>
-                <span className="text-[9px] sm:text-[10px] font-black tracking-tighter leading-none opacity-90 group-hover:opacity-100 whitespace-nowrap">
+                <span className="text-xs font-bold leading-none opacity-90 group-hover:opacity-100 whitespace-nowrap">
                   最佳閱讀畫面
                 </span>
               </>
@@ -870,9 +879,9 @@ export default function App() {
                   }}
                   className="flex items-center justify-center"
                 >
-                  <ArrowDown className="w-5 h-5 text-emerald-500 dark:text-emerald-400 group-hover:translate-y-0.5 transition-transform duration-200" />
+                  <ArrowDown className="w-4 h-4 text-emerald-500 dark:text-emerald-400 group-hover:translate-y-0.5 transition-transform duration-200" />
                 </motion.div>
-                <span className="text-[9px] sm:text-[10px] font-black tracking-tighter leading-none opacity-90 group-hover:opacity-100 whitespace-nowrap">
+                <span className="text-xs font-bold leading-none opacity-90 group-hover:opacity-100 whitespace-nowrap">
                   最佳閱讀畫面
                 </span>
               </>

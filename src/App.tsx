@@ -810,15 +810,28 @@ export default function App() {
         </div>
       )}
 
-      {/* Floating Watermark Back-to-Reading-Mode Buttons */}
+      {/* 底部工具列（BLG-24）：「最佳閱讀畫面」與「回歸即時」都放這裡，和背景同色、佔滿寬度，
+          頁面底部留出等高空間（見 index.css .bottom-dock），內容可以完整捲到它上方，不會被浮動鍵蓋住。
+          「回歸即時」由 YouTubeBilingualView 用 portal 放進來；沒有鍵時整條隱藏。 */}
+      <div
+        id="bottom-dock"
+        className={`bottom-dock fixed inset-x-0 bottom-0 z-40 flex items-center justify-center gap-3 px-4 pt-2 border-t ${
+          effectiveTheme === 'paper'
+            ? 'bg-[#FDF8EE] border-[#D8C49E]'
+            : effectiveTheme === 'light'
+            ? 'bg-white border-slate-200'
+            : 'bg-slate-950 border-slate-800'
+        }`}
+        style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom, 0px))' }}
+      >
       <AnimatePresence>
         {(showBackToReadingFab || showScrollDownToReadingFab) && (
           <motion.button
             key={showBackToReadingFab ? 'back-to-reading-up' : 'back-to-reading-down'}
-            initial={{ opacity: 0, scale: 0.6, y: showBackToReadingFab ? 20 : -20 }}
-            animate={{ opacity: 0.92, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.6, y: showBackToReadingFab ? 20 : -20 }}
-            whileHover={{ opacity: 1, scale: 1.06 }}
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.8 }}
+            whileHover={{ scale: 1.04 }}
             whileTap={{ scale: 0.92 }}
             transition={{ type: 'spring', stiffness: 450, damping: 26 }}
             onClick={handleReturnToReadingMode}
@@ -829,21 +842,15 @@ export default function App() {
             }
             aria-label="回到最佳閱讀畫面"
             id={showBackToReadingFab ? 'back-to-reading-mode-fab' : 'scroll-down-to-reading-fab'}
-            // 底部置中的扁長小膠囊：原本右下角直式大鍵會蓋住「語音對齊」的＋和翻譯文字（BLG-07）
-            className={`fixed z-40 px-3.5 py-2 rounded-full border backdrop-blur-md cursor-pointer flex flex-row items-center justify-center gap-1.5 select-none transition-colors duration-150 group shadow-2xl ring-2 ${
+            className={`px-3.5 py-1.5 rounded-full border cursor-pointer flex flex-row items-center justify-center gap-1.5 select-none transition-colors duration-150 group ring-2 ${
               showBackToReadingFab ? 'ring-rose-500/30' : 'ring-emerald-500/30'
             } ${
               effectiveTheme === 'paper'
-                ? 'bg-[#FFFDF7]/90 border-[#C8B282]/90 text-[#3B2E1E] hover:bg-[#FFFDF7] shadow-[0_10px_28px_rgba(59,46,30,0.22)]'
+                ? 'bg-[#FFFDF7] border-[#C8B282] text-[#3B2E1E]'
                 : effectiveTheme === 'light'
-                ? 'bg-white/90 border-slate-300/90 text-slate-800 hover:bg-white shadow-[0_10px_28px_rgba(0,0,0,0.16)]'
-                : 'bg-slate-900/90 border-slate-700/90 text-slate-100 hover:bg-slate-800 shadow-[0_10px_28px_rgba(0,0,0,0.65)]'
+                ? 'bg-slate-50 border-slate-300 text-slate-800 hover:bg-white'
+                : 'bg-slate-900 border-slate-700 text-slate-100 hover:bg-slate-800'
             }`}
-            style={{
-              bottom: 'max(0.75rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem))',
-              left: '50%',
-              x: '-50%',
-            }}
           >
             {showBackToReadingFab ? (
               <>
@@ -889,6 +896,7 @@ export default function App() {
           </motion.button>
         )}
       </AnimatePresence>
+      </div>
 
       {/* Git Update Toast Notification */}
       {gitUpdateToast && (

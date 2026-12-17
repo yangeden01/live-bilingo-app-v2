@@ -5,6 +5,9 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.bilingo.radio.BuildConfig
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
@@ -41,9 +44,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 正式廣告單元：
  * - Interstitial: ca-app-pub-7732369001198376/1373559240
  * - Rewarded:     ca-app-pub-7732369001198376/1362695815
+ * - Banner:       （尚未建立，見 PROD_BANNER_ID）
  * Google 官方測試廣告單元：
  * - Interstitial: ca-app-pub-3940256099942544/1033173712
  * - Rewarded:     ca-app-pub-3940256099942544/5224354917
+ * - Banner:       ca-app-pub-3940256099942544/9214589741（自適應橫幅）
+ *
+ * 底部橫幅（BottomBannerAd.kt）：插頁只在影片自然播完才出現，大多數使用者看不到廣告，
+ * 所以 2026-12-17 加上固定在畫面最下方的橫幅。VIP 免廣告期間、影片全螢幕、手機橫放時不顯示。
  */
 object AdManager {
     private const val TAG = "LiveBilingoAdManager"
@@ -82,6 +90,22 @@ object AdManager {
         if (useTestAdUnits) TEST_INTERSTITIAL_ID else PROD_INTERSTITIAL_ID
     private val rewardedAdUnitId: String =
         if (useTestAdUnits) TEST_REWARDED_ID else PROD_REWARDED_ID
+
+    // 橫幅正式廣告單元：在 AdMob 後台建立「橫幅」廣告單元後，把 ID 貼在這裡。
+    // 空白時上架版不顯示橫幅（不會拿測試 ID 或別的版位頂替）。
+    private const val PROD_BANNER_ID = ""
+    private const val TEST_BANNER_ID = "ca-app-pub-3940256099942544/9214589741"
+
+    /** 橫幅廣告單元；上架版還沒填正式 ID 時為 null（不顯示橫幅）。 */
+    val bannerAdUnitId: String? =
+        if (useTestAdUnits) TEST_BANNER_ID else PROD_BANNER_ID.ifBlank { null }
+
+    /** 廣告 SDK 已初始化（已取得同意）。Compose 狀態：變成 true 時底部橫幅才出現。 */
+    var isAdsSdkReady by mutableStateOf(false)
+        private set
+
+    /** 影片全螢幕中（MainActivity.setVideoFullscreen 設定）：全螢幕時不顯示橫幅。 */
+    var isVideoFullscreen by mutableStateOf(false)
 
     // Frequency Capping: minimum 120 seconds (2 mins) between interstitials
     private const val MIN_INTERSTITIAL_INTERVAL_MS = 120_000L
@@ -189,6 +213,7 @@ object AdManager {
         try {
             MobileAds.initialize(context) { initializationStatus ->
                 Log.i(TAG, "Google Mobile Ads initialized successfully: $initializationStatus")
+                isAdsSdkReady = true
                 preloadAds(context.applicationContext)
             }
         } catch (e: Exception) {

@@ -725,6 +725,7 @@ class MainActivity : ComponentActivity() {
     fun setVideoFullscreen(enabled: Boolean, forceLandscape: Boolean) {
         val wasLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         isVideoFullscreen = enabled
+        com.bilingo.radio.ads.AdManager.isVideoFullscreen = enabled
         isFullscreenForcedLandscape = enabled && forceLandscape
         fullscreenBackCallback.isEnabled = enabled
 

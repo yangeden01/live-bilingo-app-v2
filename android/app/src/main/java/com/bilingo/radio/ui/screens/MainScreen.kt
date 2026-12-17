@@ -19,6 +19,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -1099,12 +1101,13 @@ fun MainScreen() {
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0B0F19))) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             AndroidView(
             factory = { ctx ->
                 try {
@@ -1402,6 +1405,9 @@ fun MainScreen() {
             },
             modifier = Modifier.fillMaxSize()
         )
+        }
+        // 底部橫幅廣告：放在網頁下方，不蓋住字幕與底部工具列
+        com.bilingo.radio.ads.BottomBannerAd()
         }
     }
 }

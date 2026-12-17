@@ -2,6 +2,7 @@ package com.bilingo.radio.ads
 
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
 import android.util.Log
 import android.view.View
 import androidx.compose.foundation.background
@@ -41,6 +42,23 @@ private const val TAG = "LiveBilingoBanner"
 
 /** 橫幅上方的留白：和網頁底部工具列的按鍵保持距離，避免誤按到廣告（AdMob 版位規範）。 */
 private val GAP_ABOVE_BANNER = 8.dp
+
+/**
+ * 雲端模擬器沒有實體 GPU，廣告內部的 WebView 用硬體加速會出現 glRasterCHROMIUM 錯誤
+ * （和主畫面 WebView 同一個問題，見 docs/WEBVIEW_BLACKSCREEN_AND_API_ROOTCAUSE.md）。
+ * 判斷方式與 MainScreen.kt 相同；實體手機維持硬體加速。
+ */
+private val isEmulator: Boolean by lazy {
+    Build.FINGERPRINT.startsWith("generic") ||
+        Build.FINGERPRINT.startsWith("unknown") ||
+        Build.MODEL.contains("google_sdk") ||
+        Build.MODEL.contains("Emulator") ||
+        Build.MODEL.contains("Android SDK built for x86") ||
+        Build.HARDWARE.contains("goldfish") ||
+        Build.HARDWARE.contains("ranchu") ||
+        Build.PRODUCT.contains("sdk") ||
+        Build.PRODUCT.contains("emulator")
+}
 
 /** VIP 免廣告到期時間由網頁與原生端都寫在這裡（WebAppInterface.savePersistentData / showRewardedAd）。 */
 private fun isVipAdFree(context: Context): Boolean = try {
@@ -86,6 +104,7 @@ fun BottomBannerAd() {
 
     val adView = remember(unitId, adSize) {
         AdView(context).apply {
+            if (isEmulator) setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             setAdSize(adSize)
             adUnitId = unitId
             adListener = object : AdListener() {

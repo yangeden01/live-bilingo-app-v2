@@ -44,7 +44,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 正式廣告單元：
  * - Interstitial: ca-app-pub-7732369001198376/1373559240
  * - Rewarded:     ca-app-pub-7732369001198376/1362695815
- * - Banner:       （尚未建立，見 PROD_BANNER_ID）
+ * - Banner:       ca-app-pub-7732369001198376/8530309826（AdMob 名稱 bottom_banner）
  * Google 官方測試廣告單元：
  * - Interstitial: ca-app-pub-3940256099942544/1033173712
  * - Rewarded:     ca-app-pub-3940256099942544/5224354917
@@ -75,6 +75,7 @@ object AdManager {
      */
     private val MY_TEST_DEVICE_IDS: List<String> = listOf(
         "9A3921A4E2DFD93008D68E373DF8BD9B", // 開發者手機（由 Play 版取得）
+        "7C221A0ABACE8385FCCA8C965EF7F355", // 開發者平板 Tab S8+（由 Play 版 2.8.3 取得，2026-12-17）
     )
 
     // 只用於模擬歐洲測試同意視窗（-PumpDebugEea=true）。裝置代碼會隨簽署金鑰改變，這兩組是 debug 版的
@@ -91,9 +92,9 @@ object AdManager {
     private val rewardedAdUnitId: String =
         if (useTestAdUnits) TEST_REWARDED_ID else PROD_REWARDED_ID
 
-    // 橫幅正式廣告單元：在 AdMob 後台建立「橫幅」廣告單元後，把 ID 貼在這裡。
+    // 橫幅正式廣告單元（AdMob「bottom_banner」）。
     // 空白時上架版不顯示橫幅（不會拿測試 ID 或別的版位頂替）。
-    private const val PROD_BANNER_ID = ""
+    private const val PROD_BANNER_ID = "ca-app-pub-7732369001198376/8530309826"
     private const val TEST_BANNER_ID = "ca-app-pub-3940256099942544/9214589741"
 
     /** 橫幅廣告單元；上架版還沒填正式 ID 時為 null（不顯示橫幅）。 */

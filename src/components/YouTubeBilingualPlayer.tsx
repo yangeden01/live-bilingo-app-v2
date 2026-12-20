@@ -7,6 +7,9 @@ export interface YouTubePlayerRef {
   seekTo: (seconds: number) => void;
   getCurrentTime: () => number;
   getDuration: () => number;
+  /** 等同按下全螢幕鍵；已因手機打橫而在全螢幕時，改為按鍵模式（轉直不會離開）。 */
+  enterFullscreen: () => void;
+  exitFullscreen: () => void;
 }
 
 interface Props {
@@ -26,6 +29,8 @@ interface Props {
   isActive?: boolean;
   overlaySubtitle?: { english: string; chinese: string } | null;
   overlayFontSize?: 'small' | 'medium' | 'large' | 'xlarge';
+  /** 全螢幕還沒有字幕時顯示的說明 */
+  fullscreenNote?: string | null;
   onFullscreenChange?: (isFullscreen: boolean) => void;
   ref?: React.Ref<YouTubePlayerRef>;
 }
@@ -73,6 +78,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
   isActive = true,
   overlaySubtitle = null,
   overlayFontSize = 'medium',
+  fullscreenNote = null,
   onFullscreenChange,
   ref,
 }) => {
@@ -141,6 +147,11 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
 
   // Expose imperative player controls for seeking from subtitle clicks
   useImperativeHandle(ref, () => ({
+    enterFullscreen: () => {
+      fullscreenModeRef.current = null;
+      enterFullscreen('button');
+    },
+    exitFullscreen: () => exitFullscreenRef.current(),
     play: () => {
       try {
         if (playerRef.current) {
@@ -898,6 +909,9 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
             </div>
           )}
           <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center">
+            {!hasOverlayText && fullscreenNote && (
+              <p className="font-medium text-white/70" style={{ fontSize: 'clamp(13px, 3.8vh, 30px)' }}>{fullscreenNote}</p>
+            )}
             {hasOverlayText && (
               <>
                 {overlaySubtitle!.english && (

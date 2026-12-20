@@ -131,6 +131,10 @@ dependencies {
     implementation("com.google.android.play:review:2.0.1")
     implementation("com.google.android.play:review-ktx:2.0.1")
 
+    // 安裝來源：從「日月記得」裝的人第一次打開就播那支影片（InstallSource.kt）
+    implementation("com.android.installreferrer:installreferrer:2.2")
+    testImplementation("junit:junit:4.13.2")
+
     // Google Mobile Ads (AdMob - Option C High Monetization: Rewarded & Interstitial Ads)
     implementation("com.google.android.gms:play-services-ads:23.0.0")
     // Google 同意聲明（UMP）：歐洲經濟區、英國、瑞士要先取得同意才能要求廣告

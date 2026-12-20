@@ -256,8 +256,10 @@ class WebAppInterface(
         val title = MainActivity.pendingSharedYouTubeTitle ?: ""
         MainActivity.pendingSharedYouTubeUrl = null
         MainActivity.pendingSharedYouTubeTitle = null
+        val fullscreen = MainActivity.pendingSharedFullscreen
+        MainActivity.pendingSharedFullscreen = false
         return try {
-            org.json.JSONObject().put("url", url).put("title", title).toString()
+            org.json.JSONObject().put("url", url).put("title", title).put("fullscreen", fullscreen).toString()
         } catch (e: Exception) {
             url
         }

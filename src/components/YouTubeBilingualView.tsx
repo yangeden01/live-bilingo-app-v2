@@ -73,6 +73,8 @@ interface Props {
   isActive?: boolean;
 }
 
+import { parseSharedVideo, sharedVideoNote } from '../utils/sharedVideo';
+
 // Preset verified caption test video (passes all 6 backend extraction criteria 100%)
 export const VERIFIED_YOUTUBE_CAPTION_TEST_VIDEO = {
   id: 'MiAl9CNZUuo',
@@ -136,6 +138,14 @@ export const YouTubeBilingualView: React.FC<Props> = ({
   isActive = true,
 }) => {
   const [isPlayerFullscreen, setIsPlayerFullscreen] = useState(false);
+  // 從「日月記得」帶標記進來的影片：這一次直接全螢幕。離開全螢幕就清掉，不留到下一支、也不存成設定
+  const [memoVideo, setMemoVideo] = useState<{ id: string } | null>(null);
+  const memoVideoRef = useRef(memoVideo);
+  memoVideoRef.current = memoVideo;
+  const handleFullscreenChange = useCallback((full: boolean) => {
+    setIsPlayerFullscreen(full);
+    if (!full) setMemoVideo(null);
+  }, []);
   const [localHighlightDifficulty, setLocalHighlightDifficulty] = useState<boolean>(() => {
     try {
       const saved = getPersistentItem('bilingo_highlight_difficulty') || getPersistentItem('radio_highlight_difficulty');
@@ -732,13 +742,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
         return;
       }
       if (!raw) return;
-      let sharedUrl = raw;
-      let sharedTitle: string | undefined;
-      try {
-        const parsed = JSON.parse(raw);
-        sharedUrl = parsed?.url || '';
-        sharedTitle = parsed?.title || undefined;
-      } catch (_) {}
+      const { url: sharedUrl, title: sharedTitle, fullscreen } = parseSharedVideo(raw);
       const vid = extractYouTubeVideoId(sharedUrl);
       if (!vid) {
         setUrlInput(sharedUrl);
@@ -746,6 +750,9 @@ export const YouTubeBilingualView: React.FC<Props> = ({
         return;
       }
       startLoadingVideoRef.current(vid, `https://www.youtube.com/watch?v=${vid}`, sharedTitle);
+      // 上一支是日月記得帶進來的全螢幕，這一支不是（例如從 YouTube 分享）：回到原本的直式
+      if (!fullscreen && memoVideoRef.current) playerRef.current?.exitFullscreen();
+      setMemoVideo(fullscreen ? { id: vid } : null);
     };
 
     consumeSharedUrl();
@@ -762,6 +769,11 @@ export const YouTubeBilingualView: React.FC<Props> = ({
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, []);
+
+  // 等影片編號設定好才進全螢幕：沒有影片時播放器會自己退出全螢幕
+  useEffect(() => {
+    if (memoVideo && memoVideo.id === activeVideoId) playerRef.current?.enterFullscreen();
+  }, [memoVideo, activeVideoId]);
 
   // When subtitles are ready or autoPlay was requested, automatically play video, scroll to reading mode, and start live subtitles
   useEffect(() => {
@@ -1909,7 +1921,8 @@ export const YouTubeBilingualView: React.FC<Props> = ({
               isActive={isActive}
               overlaySubtitle={fullscreenOverlaySubtitle}
               overlayFontSize={fontSize}
-              onFullscreenChange={setIsPlayerFullscreen}
+              fullscreenNote={sharedVideoNote(memoVideo?.id === activeVideoId, status, subtitles.length, isCurrentLiveVideo)}
+              onFullscreenChange={handleFullscreenChange}
             />
           </div>
         </div>

@@ -12,8 +12,8 @@ android {
         applicationId = "com.bilingo.radio"
         minSdk = 24
         targetSdk = 36
-        versionCode = 286
-        versionName = "2.8.6"
+        versionCode = 287
+        versionName = "2.8.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -130,6 +130,10 @@ dependencies {
     // Google Play In-App Review API (Native 5-star rating without leaving app)
     implementation("com.google.android.play:review:2.0.1")
     implementation("com.google.android.play:review-ktx:2.0.1")
+
+    // 安裝來源：從「日月記得」裝的人第一次打開就播那支影片（InstallSource.kt）
+    implementation("com.android.installreferrer:installreferrer:2.2")
+    testImplementation("junit:junit:4.13.2")
 
     // Google Mobile Ads (AdMob - Option C High Monetization: Rewarded & Interstitial Ads)
     implementation("com.google.android.gms:play-services-ads:23.0.0")

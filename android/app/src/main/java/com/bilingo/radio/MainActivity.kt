@@ -52,6 +52,10 @@ class MainActivity : ComponentActivity() {
         var pendingSharedYouTubeUrl: String? = null
         @Volatile
         var pendingSharedYouTubeTitle: String? = null
+        // 「日月記得」帶的標記：這一支直接全螢幕播放。只用一次，沒有標記就維持原本流程
+        @Volatile
+        var pendingSharedFullscreen: Boolean = false
+        const val EXTRA_FULLSCREEN = "com.bilingo.radio.extra.FULLSCREEN"
 
         private val SHARED_YOUTUBE_URL_REGEX =
             Regex("""https?://[^\s]*(youtube\.com|youtu\.be)[^\s]*""", RegexOption.IGNORE_CASE)
@@ -65,6 +69,7 @@ class MainActivity : ComponentActivity() {
             val match = SHARED_YOUTUBE_URL_REGEX.find(text) ?: return false
             pendingSharedYouTubeUrl = match.value.trimEnd(')', ']', '.', ',', '"', '\'')
             pendingSharedYouTubeTitle = intent.getStringExtra(Intent.EXTRA_SUBJECT)
+            pendingSharedFullscreen = intent.getBooleanExtra(EXTRA_FULLSCREEN, false)
             // 已處理，避免旋轉或重建時重複載入
             intent.action = Intent.ACTION_MAIN
             return true
@@ -219,6 +224,29 @@ class MainActivity : ComponentActivity() {
             LiveBilingoRadioTheme {
                 MainScreen()
             }
+        }
+        if (pendingSharedFullscreen) coverUntilFullscreen()
+        val openedWithVideo = pendingSharedYouTubeUrl != null
+        InstallSource.check(this) { id ->
+            // 這次已經帶著別的影片進來，或使用者已經分享了一支：以那支為準
+            if (openedWithVideo || pendingSharedYouTubeUrl != null) return@check
+            pendingSharedYouTubeTitle = null
+            pendingSharedFullscreen = true
+            pendingSharedYouTubeUrl = "https://www.youtube.com/watch?v=$id"
+            coverUntilFullscreen()
+            notifySharedVideo()
+        }
+    }
+
+    /** 網頁已經載入時請它來取影片；還沒載入時它啟動後會自己取。 */
+    private fun notifySharedVideo() {
+        try {
+            activeWebView?.evaluateJavascript(
+                "(function(){ try { window.postMessage({ type: 'SHARED_YOUTUBE_URL_AVAILABLE' }, '*'); } catch(e){} })();",
+                null
+            )
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
@@ -464,14 +492,8 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (captureSharedYouTubeUrl(intent)) {
-            try {
-                activeWebView?.evaluateJavascript(
-                    "(function(){ try { window.postMessage({ type: 'SHARED_YOUTUBE_URL_AVAILABLE' }, '*'); } catch(e){} })();",
-                    null
-                )
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
+            if (pendingSharedFullscreen) coverUntilFullscreen()
+            notifySharedVideo()
         }
         try {
             activeWebView?.resumeTimers()
@@ -721,6 +743,30 @@ class MainActivity : ComponentActivity() {
         applyVideoOrientation()
     }
 
+    private var fullscreenCover: android.view.View? = null
+    private val removeFullscreenCover = Runnable {
+        (fullscreenCover?.parent as? android.view.ViewGroup)?.removeView(fullscreenCover)
+        fullscreenCover = null
+    }
+
+    /** 從「日月記得」進來到全螢幕就緒之前，用黑畫面蓋住直式介面；網頁沒有回應時最多蓋 12 秒。 */
+    private fun coverUntilFullscreen() {
+        if (fullscreenCover == null) {
+            val cover = android.widget.FrameLayout(this).apply {
+                setBackgroundColor(android.graphics.Color.BLACK)
+                isClickable = true
+                addView(
+                    android.widget.ProgressBar(context),
+                    android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER)
+                )
+            }
+            addContentView(cover, android.view.ViewGroup.LayoutParams(-1, -1))
+            fullscreenCover = cover
+        }
+        window.decorView.removeCallbacks(removeFullscreenCover)
+        window.decorView.postDelayed(removeFullscreenCover, 12_000)
+    }
+
     /** 進入或離開影片全螢幕：隱藏系統列、攔截返回鍵；forceLandscape 為按鈕進入時強制橫向。 */
     fun setVideoFullscreen(enabled: Boolean, forceLandscape: Boolean) {
         val wasLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -728,6 +774,11 @@ class MainActivity : ComponentActivity() {
         com.bilingo.radio.ads.AdManager.isVideoFullscreen = enabled
         isFullscreenForcedLandscape = enabled && forceLandscape
         fullscreenBackCallback.isEnabled = enabled
+        if (fullscreenCover != null && enabled && forceLandscape) {
+            // 等畫面轉成橫向再掀開，不讓旋轉過程露出來
+            window.decorView.removeCallbacks(removeFullscreenCover)
+            window.decorView.postDelayed(removeFullscreenCover, 700)
+        }
 
         try {
             val controller = WindowCompat.getInsetsController(window, window.decorView)

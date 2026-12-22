@@ -136,6 +136,9 @@ class RadioStreamSttManager {
     private var groqTurboLimitReason: String? = null
     private var groqV3LimitReason: String? = null
     private var groqTurboLastStatus = 0
+    /** 每日上限以官方回報為準（方案不同、官方也會調整），還沒回報前先用免費方案的值。 */
+    private var groqTurboDailyLimit = SttQuotaPolicy.DEFAULT_DAILY_LIMIT
+    private var groqV3DailyLimit = SttQuotaPolicy.DEFAULT_DAILY_LIMIT
     private var groqV3LastStatus = 0
     private var lastGroqModelUsed = "whisper-large-v3-turbo"
     private val groqProcessingMutex = Mutex()
@@ -341,7 +344,7 @@ class RadioStreamSttManager {
             latencyMs = latencyMs,
             status = status,
             instantRpm = rollingRpm.coerceAtLeast(1),
-            remainingRequests = remaining ?: "1999"
+            remainingRequests = remaining ?: ""
         )
         synchronized(groqRecentRequestLogs) {
             groqRecentRequestLogs.add(0, logItem)
@@ -351,12 +354,13 @@ class RadioStreamSttManager {
         }
 
         val remInt = remaining?.toIntOrNull()
-        val limInt = limit?.toIntOrNull() ?: 2000
+        val limInt = limit?.toIntOrNull()?.takeIf { it > 0 } ?: (if (model == "whisper-large-v3") groqV3DailyLimit else groqTurboDailyLimit)
 
         // 剩餘次數以官方回報為準（同一把金鑰的其他裝置也會用掉）；沒回報就維持上次的值
         if (model == "whisper-large-v3") {
             groqV3RequestsToday++
             groqV3LastStatus = status
+            groqV3DailyLimit = limInt
             if (remInt != null) groqV3Remaining = remInt
             if (!reset.isNullOrBlank()) groqV3ResetRequests = reset
             if (status == 200) {
@@ -366,6 +370,7 @@ class RadioStreamSttManager {
         } else {
             groqTurboRequestsToday++
             groqTurboLastStatus = status
+            groqTurboDailyLimit = limInt
             if (remInt != null) groqTurboRemaining = remInt
             if (!reset.isNullOrBlank()) groqTurboResetRequests = reset
             if (status == 200) {
@@ -492,9 +497,9 @@ class RadioStreamSttManager {
             put("turbo", JSONObject().apply {
                 put("model", "whisper-large-v3-turbo")
                 put("rpm", realTurboRpm)
-                put("rpmLimit", 20)
+                put("rpmLimit", SttQuotaPolicy.REQUESTS_PER_MINUTE)
                 put("assignedStationsCount", turboStationsCount)
-                put("dailyLimit", 2000)
+                put("dailyLimit", groqTurboDailyLimit)
                 put("requestsToday", groqTurboRequestsToday)
                 put("isExhausted", groqTurboExhausted)
                 put("cooldownSeconds", secondsLeft(groqTurboCooldownUntil, now))
@@ -504,9 +509,9 @@ class RadioStreamSttManager {
             put("v3", JSONObject().apply {
                 put("model", "whisper-large-v3")
                 put("rpm", realV3Rpm)
-                put("rpmLimit", 20)
+                put("rpmLimit", SttQuotaPolicy.REQUESTS_PER_MINUTE)
                 put("assignedStationsCount", v3StationsCount)
-                put("dailyLimit", 2000)
+                put("dailyLimit", groqV3DailyLimit)
                 put("requestsToday", groqV3RequestsToday)
                 put("isExhausted", groqV3Exhausted)
                 put("cooldownSeconds", secondsLeft(groqV3CooldownUntil, now))
@@ -528,12 +533,12 @@ class RadioStreamSttManager {
         groq.put("dualModelTotalCapacity", 40)
         groq.put("dualModelSharding", dualModelSharding)
         groq.put("sentenceRpm", sentenceRpm)
-        groq.put("rpmLimit", 20)
+        groq.put("rpmLimit", SttQuotaPolicy.REQUESTS_PER_MINUTE)
         groq.put("activeModel", activeModel)
         groq.put("turboExhausted", groqTurboExhausted)
         groq.put("v3Exhausted", groqV3Exhausted)
         groq.put("requestsTodayUtc", groqTurboRequestsToday + groqV3RequestsToday)
-        groq.put("dailyLimit", 4000)
+        groq.put("dailyLimit", groqTurboDailyLimit + groqV3DailyLimit)
         groq.put("rateLimited", groqTurboExhausted && groqV3Exhausted)
         groq.put("cooldownSeconds", 0)
 
@@ -541,7 +546,7 @@ class RadioStreamSttManager {
         val dynamicModels = JSONObject()
         val turbo = JSONObject().apply {
             put("requestsToday", groqTurboRequestsToday)
-            put("limitRequests", "2000")
+            put("limitRequests", groqTurboDailyLimit.toString())
             // 還沒收到官方回報就給 null，不自己推算
             put("remainingRequests", groqTurboRemaining?.toString() ?: JSONObject.NULL)
             put("accountUsed", groqTurboRequestsToday)
@@ -550,7 +555,7 @@ class RadioStreamSttManager {
         }
         val v3 = JSONObject().apply {
             put("requestsToday", groqV3RequestsToday)
-            put("limitRequests", "2000")
+            put("limitRequests", groqV3DailyLimit.toString())
             // 還沒收到官方回報就給 null，不自己推算
             put("remainingRequests", groqV3Remaining?.toString() ?: JSONObject.NULL)
             put("accountUsed", groqV3RequestsToday)
@@ -586,10 +591,10 @@ class RadioStreamSttManager {
                 put("countInMinute", count)
                 put("isCurrentMinute", isCurrent)
                 put("status", statusStr)
-                put("rpmLimit", 20)
-                val remStr = (if (activeModel == "whisper-large-v3") groqV3Remaining else groqTurboRemaining)?.toString() ?: "1999"
+                put("rpmLimit", SttQuotaPolicy.REQUESTS_PER_MINUTE)
+                val remStr = (if (activeModel == "whisper-large-v3") groqV3Remaining else groqTurboRemaining)?.toString() ?: ""
                 put("remainingRequests", remStr)
-                put("dailyLimitRequests", "2000")
+                put("dailyLimitRequests", (if (activeModel == "whisper-large-v3") groqV3DailyLimit else groqTurboDailyLimit).toString())
             }
             minuteHistoryArray.put(minObj)
         }
@@ -1034,7 +1039,7 @@ class RadioStreamSttManager {
                         audioAccumulator.write(raw, raw.size - keepBytes, keepBytes)
                     }
 
-                    // Slice ~3.8-4.0s of audio for ultra-tight live sync (~15.7 RPM, well within 20/40 RPM limit)
+                    // Slice ~3.8-4.0s of audio for ultra-tight live sync (~15.7 RPM; the free plan allows 10 RPM per model, so both models share the load)
                     // Subtitles appear with 0 lag or ~0.5s ahead of broadcast sound
                     val currentAccumulated = audioAccumulator.size()
                     if ((currentAccumulated >= 58000 && timeSinceLast >= 3500L) || (timeSinceLast >= 3800L && currentAccumulated >= 28000)) {

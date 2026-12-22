@@ -7,6 +7,10 @@ package com.bilingo.radio.stt
  * 這時 x-ratelimit-remaining-requests（每日剩餘次數）仍大於 0。
  */
 object SttQuotaPolicy {
+    /** Groq 免費方案每個語音模型的上限（2026-12-22 於 console.groq.com/settings/limits 核對）。 */
+    const val REQUESTS_PER_MINUTE = 10
+    const val DEFAULT_DAILY_LIMIT = 100
+
     const val MIN_COOLDOWN_MS = 8_000L
     const val MAX_COOLDOWN_MS = 15 * 60_000L
     /** 今日額度真的用完、官方又沒說多久後再試時，隔這麼久才再試一次。 */

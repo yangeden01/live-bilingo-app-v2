@@ -21,6 +21,10 @@ import { SttLatencyStats, getSttStreamStats } from '../main';
 import { safeApiFetch } from '../utils/safeFetch';
 import { APP_VERSION } from '../types';
 
+/** Groq 免費方案每個語音模型的上限（2026-12-22 核對）；每日上限有官方回報時以回報為準 */
+const GROQ_RPM = 10;
+const GROQ_DAILY = 100;
+
 /** 等待時間的白話寫法 */
 const formatWait = (seconds: number) => (seconds < 60 ? `${seconds} 秒` : `${Math.ceil(seconds / 60)} 分鐘`);
 
@@ -259,7 +263,7 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                   requestsToday: maxTurboToday,
                   remainingRequests:
                     (nModels['whisper-large-v3-turbo'] ?? cloudModels['whisper-large-v3-turbo'])?.remainingRequests ?? null,
-                  limitRequests: '2000',
+                  limitRequests: (nModels['whisper-large-v3-turbo'] ?? cloudModels['whisper-large-v3-turbo'])?.limitRequests ?? null,
                   resetRequests:
                     nModels['whisper-large-v3-turbo']?.resetRequests ??
                     cloudModels['whisper-large-v3-turbo']?.resetRequests ??
@@ -269,7 +273,7 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                   requestsToday: maxV3Today,
                   remainingRequests:
                     (nModels['whisper-large-v3'] ?? cloudModels['whisper-large-v3'])?.remainingRequests ?? null,
-                  limitRequests: '2000',
+                  limitRequests: (nModels['whisper-large-v3'] ?? cloudModels['whisper-large-v3'])?.limitRequests ?? null,
                   resetRequests:
                     nModels['whisper-large-v3']?.resetRequests ??
                     cloudModels['whisper-large-v3']?.resetRequests ??
@@ -460,22 +464,22 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
     deepgramUsage?.active && (sttStatus?.activeEngine?.includes('Deepgram') || deepgramUsage?.isBackupActive)
   );
 
-  // Groq 雙模型每日限制 (RPD): Turbo 2,000 次 + V3 2,000 次 = 4,000 次全局免費額度
+  // Groq 雙模型每日限制 (RPD): 以官方回報為準
   const modelsUsage = groqUsage?.modelsUsage || {};
   const dualSharding = sttStatus?.groqDualModelSharding || groqUsage?.dualModelSharding || {};
   const turboInfo = modelsUsage['whisper-large-v3-turbo'] || dualSharding?.turbo;
   const v3Info = modelsUsage['whisper-large-v3'] || dualSharding?.v3;
 
-  // 1. 本機切片頻率（音訊每 3.8s 切片，正常約 15~16 RPM，安全線 20 RPM）
+  // 1. 本機切片頻率（音訊每 3.8s 切片，正常約 15~16 RPM）
   const currentSliceRpm = liveSliceRpm > 0 
     ? liveSliceRpm 
     : (groqUsage?.rpm !== undefined && groqUsage.rpm > 0 ? Number(groqUsage.rpm) : 0);
 
-  // 2. Groq 雙模型分流速率 (Turbo 20 RPM + V3 20 RPM 獨立分流池)
+  // 2. Groq 雙模型分流速率 
   const activeEngineStr = String(sttStatus?.activeEngine || '').toLowerCase();
 
-  // Turbo (第一道免費主力: 2,000 RPD / 20 RPM)
-  const turboLimit = 2000;
+  // Turbo (第一道免費主力: )
+  const turboLimit = Number(turboInfo?.limitRequests) || GROQ_DAILY;
   const rawTurboRem = turboInfo?.remainingRequests ?? dualSharding?.turbo?.remainingRequests;
   const hasTurboOfficialHeader = rawTurboRem !== undefined && rawTurboRem !== null && rawTurboRem !== '';
   const parsedTurboRem = hasTurboOfficialHeader ? parseInt(String(rawTurboRem), 10) : NaN;
@@ -500,8 +504,8 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
 
   const turboLimited = describeGroqLimit(dualSharding?.turbo, turboExhausted, groqUsage?.configured !== false);
 
-  // V3 (第二道免費接棒: 2,000 RPD / 20 RPM)
-  const v3Limit = 2000;
+  // V3 (第二道免費接棒: )
+  const v3Limit = Number(v3Info?.limitRequests) || GROQ_DAILY;
   const rawV3Rem = v3Info?.remainingRequests ?? dualSharding?.v3?.remainingRequests;
   const hasV3OfficialHeader = rawV3Rem !== undefined && rawV3Rem !== null && rawV3Rem !== '';
   const parsedV3Rem = hasV3OfficialHeader ? parseInt(String(rawV3Rem), 10) : NaN;
@@ -532,7 +536,7 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
   const isV3Active = activeEngineStr.includes('whisper-large-v3') && !activeEngineStr.includes('turbo');
 
   const turboRpm = Math.min(
-    20,
+    GROQ_RPM,
     Number(
       dualSharding?.turbo?.rpm ??
         dualSharding?.turboRpm ??
@@ -540,18 +544,13 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
     )
   );
   const v3Rpm = Math.min(
-    20,
+    GROQ_RPM,
     Number(
       dualSharding?.v3?.rpm ??
         dualSharding?.v3Rpm ??
         (isV3Active ? currentSliceRpm : 0)
     )
   );
-
-  // 全局總次數 (合計 4,000 次)
-  const totalGroqToday = Math.min(4000, turboRequests + v3Requests);
-  const totalGroqLimit = 4000;
-  const totalGroqRemaining = Math.max(0, totalGroqLimit - totalGroqToday);
 
   // Deepgram 手動重置與累積費用追蹤（用戶明確要求：非每日重置，手動按鈕重置並記錄時間）
   const [isResettingDeepgram, setIsResettingDeepgram] = useState(false);
@@ -834,52 +833,52 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                   </div>
                   <span
                     className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-medium ${
-                      currentSliceRpm <= 20
+                      currentSliceRpm <= GROQ_RPM * 2
                         ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800/80'
                         : 'bg-amber-950/80 text-amber-300 border border-amber-800/80 animate-pulse'
                     }`}
                   >
-                    {currentSliceRpm <= 20 ? '🟢 綠燈安全' : '⚠️ 接近 20 RPM 上限'}
+                    {currentSliceRpm <= GROQ_RPM * 2 ? '🟢 綠燈安全' : '⚠️ 超過兩個模型的上限'}
                   </span>
                 </div>
 
-                {/* 音訊切片轉譯速率（安全線 20 RPM） */}
+                {/* 音訊切片轉譯速率 */}
                 <div className="space-y-1 mb-2">
                   <div className="flex items-center justify-between text-[10px] font-mono">
                     <span className="text-slate-400">
                       音訊切片速率:{' '}
-                      <strong className={currentSliceRpm <= 20 ? 'text-emerald-400' : 'text-amber-400'}>
+                      <strong className={currentSliceRpm <= GROQ_RPM * 2 ? 'text-emerald-400' : 'text-amber-400'}>
                         {currentSliceRpm}
                       </strong>{' '}
-                      / 20 RPM
+                      / {GROQ_RPM * 2} RPM
                     </span>
                     <span className="text-slate-500 text-[9px]">
-                      安全上限: 20 RPM (約 15~16 RPM)
+                      兩個模型合計上限（平常約 15~16）
                     </span>
                   </div>
                   <div className="w-full bg-slate-900 h-1.5 rounded-full overflow-hidden border border-slate-800">
                     <div
                       className={`h-full transition-all duration-300 ${
-                        currentSliceRpm <= 20 ? 'bg-emerald-400' : 'bg-amber-400'
+                        currentSliceRpm <= GROQ_RPM * 2 ? 'bg-emerald-400' : 'bg-amber-400'
                       }`}
-                      style={{ width: `${Math.min(100, (currentSliceRpm / 20) * 100)}%` }}
+                      style={{ width: `${Math.min(100, (currentSliceRpm / (GROQ_RPM * 2)) * 100)}%` }}
                     />
                   </div>
                 </div>
 
-                {/* Groq 雙模型分流狀況條 (各 20 RPM 獨立池) */}
+                {/* Groq 雙模型分流狀況條  */}
                 <div className="p-1.5 mb-2 rounded bg-slate-900/90 border border-slate-800 flex items-center justify-between text-[10px] font-mono">
                   <span className="text-slate-400 font-sans">Groq 分流池:</span>
                   <div className="flex items-center gap-3">
                     <span className={turboRpm > 0 ? 'text-emerald-400 font-bold' : 'text-slate-400'}>
-                      Turbo: {turboRpm}/20 RPM
+                      Turbo: {turboRpm} / {GROQ_RPM} RPM
                     </span>
                     <span className="text-slate-600">|</span>
                     <span className={v3Rpm > 0 ? 'text-cyan-400 font-bold' : 'text-slate-400'}>
-                      V3: {v3Rpm}/20 RPM
+                      V3: {v3Rpm} / {GROQ_RPM} RPM
                     </span>
                     <span className="text-[9px] text-slate-500 font-sans">
-                      (雙池共 40 RPM)
+                      (合計 {GROQ_RPM * 2} RPM)
                     </span>
                   </div>
                 </div>
@@ -940,7 +939,7 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                 </div>
 
                 <div className="text-[9px] text-slate-500 font-sans mt-1.5">
-                  💡 本機廣播切片頻率約在 15~16 RPM，安全線設在 20 RPM，一眼確認絕不觸碰 Groq 單機速率牆。
+                  💡 廣播字幕每分鐘約用 15~16 次，超過單一模型的上限，所以兩個模型會輪流接手。
                 </div>
               </div>
 
@@ -972,25 +971,25 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                   </span>
                 </div>
 
-                {/* 分流即時速率 (RPM: 限制 20 次/分) */}
+                {/* 分流即時速率  */}
                 <div className="mb-2 p-1.5 rounded bg-slate-900/70 border border-slate-800">
                   <div className="flex items-center justify-between text-[10px] font-mono mb-1">
                     <span className="text-slate-400">分流即時速率:</span>
-                    <span className={turboRpm >= 20 ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}>
-                      {turboRpm} / 20 RPM
+                    <span className={turboRpm >= GROQ_RPM ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}>
+                      {turboRpm} / {GROQ_RPM} RPM
                     </span>
                   </div>
                   <div className="w-full bg-slate-950 h-1 rounded-full overflow-hidden border border-slate-800">
                     <div
                       className={`h-full transition-all duration-300 ${
-                        turboRpm >= 20 ? 'bg-rose-500' : 'bg-emerald-400'
+                        turboRpm >= GROQ_RPM ? 'bg-rose-500' : 'bg-emerald-400'
                       }`}
-                      style={{ width: `${Math.min(100, (turboRpm / 20) * 100)}%` }}
+                      style={{ width: `${Math.min(100, (turboRpm / GROQ_RPM) * 100)}%` }}
                     />
                   </div>
                 </div>
 
-                {/* 今日配額累積 (RPD: 2,000 次) */}
+                {/* 今日配額累積 */}
                 <div className="flex items-baseline justify-between mb-1 text-xs">
                   <div className="font-mono">
                     <span className={`text-base font-bold ${turboExhausted ? 'text-rose-400' : 'text-emerald-400'}`}>
@@ -1023,7 +1022,7 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                       ⚠️ {turboLimited.detail}
                     </span>
                   ) : (
-                    <span>🔒 Groq 獨立 20 RPM 速率池。剩餘次數由官方回報，同一把金鑰的所有裝置共用。</span>
+                    <span>🔒 每分鐘最多 {GROQ_RPM} 次。剩餘次數由官方回報，同一把金鑰的所有裝置共用。</span>
                   )}
                 </div>
               </div>
@@ -1060,25 +1059,25 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                   </span>
                 </div>
 
-                {/* 分流即時速率 (RPM: 限制 20 次/分) */}
+                {/* 分流即時速率  */}
                 <div className="mb-2 p-1.5 rounded bg-slate-900/70 border border-slate-800">
                   <div className="flex items-center justify-between text-[10px] font-mono mb-1">
                     <span className="text-slate-400">分流即時速率:</span>
-                    <span className={v3Rpm >= 20 ? 'text-rose-400 font-bold' : 'text-cyan-400 font-bold'}>
-                      {v3Rpm} / 20 RPM
+                    <span className={v3Rpm >= GROQ_RPM ? 'text-rose-400 font-bold' : 'text-cyan-400 font-bold'}>
+                      {v3Rpm} / {GROQ_RPM} RPM
                     </span>
                   </div>
                   <div className="w-full bg-slate-950 h-1 rounded-full overflow-hidden border border-slate-800">
                     <div
                       className={`h-full transition-all duration-300 ${
-                        v3Rpm >= 20 ? 'bg-rose-500' : 'bg-cyan-400'
+                        v3Rpm >= GROQ_RPM ? 'bg-rose-500' : 'bg-cyan-400'
                       }`}
-                      style={{ width: `${Math.min(100, (v3Rpm / 20) * 100)}%` }}
+                      style={{ width: `${Math.min(100, (v3Rpm / GROQ_RPM) * 100)}%` }}
                     />
                   </div>
                 </div>
 
-                {/* 今日配額累積 (RPD: 2,000 次) */}
+                {/* 今日配額累積 */}
                 <div className="flex items-baseline justify-between mb-1 text-xs">
                   <div className="font-mono">
                     <span className={`text-base font-bold ${v3Exhausted ? 'text-rose-400' : 'text-cyan-300'}`}>
@@ -1111,7 +1110,7 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                       ⚠️ {v3Limited.detail}
                     </span>
                   ) : (
-                    <span>🔄 Groq 獨立 20 RPM 速率池。當 Turbo 滿 2,000 次或速率達上限時無縫分流，確保廣播字幕不斷炊。</span>
+                    <span>🔄 每分鐘最多 {GROQ_RPM} 次。Turbo 被限流或用完時由這個模型接手。</span>
                   )}
                 </div>
               </div>
@@ -1202,7 +1201,7 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                       ⚠️ Groq 兩個模型暫時都不能用，字幕由 Deepgram 付費備援接手，Groq 恢復後會自動切回。
                     </span>
                   ) : (
-                    <span>🛡️ 當 Groq 雙模型合計 4,000 次滿載時，才無縫啟動接棒。平常 0 耗損不扣款，點擊「重置計費」可精確掌握各時段 Deepgram 花費。</span>
+                    <span>🛡️ Groq 兩個模型都不能用時才會啟動。平常不扣款，點擊「重置計費」可精確掌握各時段 Deepgram 花費。</span>
                   )}
                 </div>
               </div>

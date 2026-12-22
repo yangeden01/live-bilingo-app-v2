@@ -4,17 +4,12 @@ import { motion, AnimatePresence } from 'motion/react';
 import { speakText, stopSpeech } from '../utils/tts';
 import { getApiUrl } from '../utils/apiUrl';
 import { getPersistentItem, setPersistentItem } from '../utils/persistentStorage';
-import { lookupQuickWord, generateContextualExample } from '../utils/quickDictionary';
+import { lookupQuickWord } from '../utils/quickDictionary';
+import { cleanPhonetic, DictionaryMeaning, fetchPhonetic, fetchWordDetails, WordDetails } from '../utils/dictionaryLookup';
+import { dropLegacyExample } from '../utils/legacyExamples';
 import { translateEnglishToChinese } from '../utils/clientTranslation';
 import { convertChinese } from '../utils/chineseConverter';
-
-interface DictionaryMeaning {
-  partOfSpeech: string;
-  definition: string;
-  example?: string;
-  exampleTranslation?: string;
-  chineseTranslation?: string;
-}
+import { useBackHandler } from '../utils/backHandler';
 
 interface DictionaryResult {
   word: string;
@@ -245,6 +240,7 @@ export const DictionaryModal: React.FC<Props> = ({ isOpen, onClose, initialWord 
   const [copied, setCopied] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const lastSpokenWordRef = useRef<string>('');
+  const currentWordRef = useRef<string>('');
 
   const [savedWords, setSavedWords] = useState<string[]>(() => {
     try {
@@ -292,6 +288,7 @@ export const DictionaryModal: React.FC<Props> = ({ isOpen, onClose, initialWord 
     const clean = cleanWordToken(wordToSearch);
     if (!clean) return;
 
+    currentWordRef.current = clean;
     setSearchWord(clean);
     setIsDetailsExpanded(false);
 
@@ -326,6 +323,12 @@ export const DictionaryModal: React.FC<Props> = ({ isOpen, onClose, initialWord 
       );
       setIsDetailsLoading(false);
       setLoading(false);
+      if (!quickMatch.phonetic) {
+        const phonetic = await fetchPhonetic(clean);
+        if (phonetic && currentWordRef.current === clean) {
+          setResult((prev) => (prev ? { ...prev, phonetic } : prev));
+        }
+      }
       return;
     }
 
@@ -339,61 +342,11 @@ export const DictionaryModal: React.FC<Props> = ({ isOpen, onClose, initialWord 
       // 1. Fast parallel Chinese translation (<100ms)
       const transPromise = translateEnglishToChinese(clean).catch(() => clean);
 
-      // 2. Stage 2 Background Download: Multi-source reliable dictionary fetcher
-      const dictPromise = (async (): Promise<{ phonetic?: string; audioUrl?: string; meanings: DictionaryMeaning[] } | null> => {
-        const candidates = getWordCandidates(clean);
+      // 2. 背景下載真實音標、釋義與例句；公開字典都查不到才問後端
+      const dictPromise = (async (): Promise<WordDetails | null> => {
+        const details = await fetchWordDetails(getWordCandidates(clean));
+        if (details && details.meanings.length > 0) return details;
 
-        // Source 1: Direct Datamuse API (100% uptime, handles inflections like 'clubs', 'graduating', 'scheduled')
-        for (const cand of candidates.slice(0, 3)) {
-          try {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 2000);
-            const dmRes = await fetch(`https://api.datamuse.com/words?sp=${encodeURIComponent(cand)}&md=dp&max=4`, {
-              signal: controller.signal,
-            });
-            clearTimeout(timer);
-            if (dmRes.ok) {
-              const dmList = await dmRes.json();
-              for (const item of dmList) {
-                if (item.defs && item.defs.length > 0) {
-                  const usedSentences = new Set<string>();
-                  const meanings: DictionaryMeaning[] = item.defs.slice(0, 4).map((dStr: string, idx: number) => {
-                    const parts = dStr.split('\t');
-                    const posRaw = (parts[0] || 'n').trim();
-                    const posMap: Record<string, string> = {
-                      n: '名詞 (Noun)',
-                      v: '動詞 (Verb)',
-                      adj: '形容詞 (Adj)',
-                      adv: '副詞 (Adv)',
-                      u: '詞彙',
-                    };
-                    const pos = posMap[posRaw] || `${posRaw}.`;
-                    let defText = (parts[1] || dStr).replace(/^\([^)]+\)\s*/, '').trim();
-                    if (defText) {
-                      defText = defText.charAt(0).toUpperCase() + defText.slice(1);
-                    }
-                    const contextual = generateContextualExample(cand, pos, idx, defText, usedSentences, lookupQuickWord(cand)?.zh || lookupQuickWord(clean)?.zh);
-                    return {
-                      partOfSpeech: pos,
-                      definition: defText,
-                      example: contextual.sentence,
-                      exampleTranslation: contextual.translation,
-                    };
-                  });
-
-                  if (meanings.length > 0) {
-                    return {
-                      phonetic: `/${cand}/`,
-                      meanings,
-                    };
-                  }
-                }
-              }
-            }
-          } catch (e) {}
-        }
-
-        // Source 2: Backend Multi-source proxy endpoint
         try {
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), 2500);
@@ -404,71 +357,27 @@ export const DictionaryModal: React.FC<Props> = ({ isOpen, onClose, initialWord 
           if (serverRes.ok) {
             const data = await serverRes.json();
             if (data && data.meanings && data.meanings.length > 0) {
-              return data;
+              return {
+                phonetic: details?.phonetic || cleanPhonetic(data.phonetic, clean),
+                audioUrl: data.audioUrl,
+                // 後端可能還是舊版，會回傳套句型的例句
+                meanings: data.meanings.map((m: DictionaryMeaning) =>
+                  dropLegacyExample(m.example) ? m : { ...m, example: '', exampleTranslation: '' }
+                ),
+              };
             }
           }
         } catch (e) {}
 
-        // Source 3: Free Dictionary API fallback
-        for (const cand of candidates.slice(0, 2)) {
-          try {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 1500);
-            const clientRes = await fetch(
-              `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(cand)}`,
-              { signal: controller.signal }
-            );
-            clearTimeout(timer);
-            if (clientRes.ok) {
-              const jsonArr = await clientRes.json();
-              if (Array.isArray(jsonArr) && jsonArr.length > 0) {
-                const item = jsonArr[0];
-                const phonetic = item?.phonetic || item?.phonetics?.find((p: any) => p.text)?.text || '';
-                const audioUrl = item?.phonetics?.find((p: any) => p.audio)?.audio || '';
-                const rawMeanings = (item?.meanings || []).slice(0, 4);
-                const usedSentences = new Set<string>();
-                const meanings: DictionaryMeaning[] = [];
-                for (let idx = 0; idx < rawMeanings.length; idx++) {
-                  const m = rawMeanings[idx];
-                  const pos = m.partOfSpeech || 'n.';
-                  const def = m.definitions?.[0]?.definition || '';
-                  let ex = m.definitions?.[0]?.example || '';
-                  let exZh = '';
-                  if (ex) {
-                    usedSentences.add(ex);
-                  } else {
-                    const contextual = generateContextualExample(cand, pos, idx, def, usedSentences, lookupQuickWord(cand)?.zh || lookupQuickWord(clean)?.zh);
-                    ex = contextual.sentence;
-                    exZh = contextual.translation;
-                  }
-                  if (def || ex) {
-                    meanings.push({
-                      partOfSpeech: pos,
-                      definition: def,
-                      example: ex,
-                      exampleTranslation: exZh,
-                    });
-                  }
-                }
-                if (meanings.length > 0) {
-                  return { phonetic, audioUrl, meanings };
-                }
-              }
-            }
-          } catch (e) {}
-        }
-
-        return null;
+        return details;
       })();
 
       // Fast-path: Await primary translation first (typically ~80-120ms)
       const chineseTranslation = await transPromise;
 
       // Stage 1 Immediate Reveal: Show core word card, translation & pronunciation instantly
-      const initialPhonetic = `/${clean}/`;
       setResult({
         word: clean,
-        phonetic: initialPhonetic,
         chineseTranslation: chineseTranslation || '英語廣播重點單字',
         meanings: [],
       });
@@ -476,8 +385,10 @@ export const DictionaryModal: React.FC<Props> = ({ isOpen, onClose, initialWord 
 
       // Stage 2 Background Arrival: Upgrade detailed definitions without any UI blocking
       dictPromise.then(async (dictData) => {
-        setIsDetailsLoading(false);
-        if (dictData && dictData.meanings && dictData.meanings.length > 0) {
+        if (currentWordRef.current === clean) setIsDetailsLoading(false);
+        // 查詢途中使用者可能已經改查別的字，舊結果不能蓋上去
+        if (currentWordRef.current !== clean) return;
+        if (dictData) {
           setDetailedMeanings(dictData.meanings);
           setResult((prev) => {
             if (!prev || prev.word !== clean) return prev;
@@ -504,6 +415,7 @@ export const DictionaryModal: React.FC<Props> = ({ isOpen, onClose, initialWord 
                 return m;
               })
             );
+            if (currentWordRef.current !== clean) return;
             setDetailedMeanings((curr) => {
               return curr.map((c, i) => ({
                 ...c,
@@ -519,7 +431,6 @@ export const DictionaryModal: React.FC<Props> = ({ isOpen, onClose, initialWord 
       console.error('Dictionary fetch error:', err);
       setResult({
         word: clean,
-        phonetic: `/${clean}/`,
         chineseTranslation: '英語廣播重點單字',
         meanings: [],
       });
@@ -616,6 +527,8 @@ export const DictionaryModal: React.FC<Props> = ({ isOpen, onClose, initialWord 
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
+
+  useBackHandler(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -809,7 +722,6 @@ export const DictionaryModal: React.FC<Props> = ({ isOpen, onClose, initialWord 
                           </div>
                         ) : detailedMeanings.length > 0 ? (
                           (() => {
-                            const renderedSentencesSet = new Set<string>();
                             return detailedMeanings.map((m, idx) => {
                               const isVerb = m.partOfSpeech.includes('動詞') || m.partOfSpeech.toLowerCase().startsWith('v');
                               const isNoun = m.partOfSpeech.includes('名詞') || m.partOfSpeech.toLowerCase().startsWith('n');
@@ -826,29 +738,9 @@ export const DictionaryModal: React.FC<Props> = ({ isOpen, onClose, initialWord 
                                 ? 'bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800/60'
                                 : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
 
-                              let effectiveExample = m.example || '';
-                              let effectiveTranslation = m.exampleTranslation || '';
-                              let targetZhWord = m.chineseTranslation || result?.chineseTranslation || lookupQuickWord(result?.word || searchWord)?.zh || '';
-
-                              if (!effectiveExample || renderedSentencesSet.has(effectiveExample)) {
-                                const generated = generateContextualExample(
-                                  result?.word || searchWord,
-                                  m.partOfSpeech,
-                                  idx,
-                                  m.definition,
-                                  renderedSentencesSet,
-                                  targetZhWord
-                                );
-                                effectiveExample = generated.sentence;
-                                if (!effectiveTranslation) {
-                                  effectiveTranslation = generated.translation;
-                                }
-                                if (generated.targetZh) {
-                                  targetZhWord = generated.targetZh;
-                                }
-                              } else {
-                                renderedSentencesSet.add(effectiveExample);
-                              }
+                              const effectiveExample = m.example || '';
+                              const effectiveTranslation = m.exampleTranslation || '';
+                              const targetZhWord = m.chineseTranslation || result?.chineseTranslation || '';
 
                               return (
                                 <div

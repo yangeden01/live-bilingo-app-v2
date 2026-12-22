@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { YouTubeSavedUrl } from '../types';
 import { extractYouTubeVideoId } from '../utils/youtubeUrl';
+import { useBackHandler } from '../utils/backHandler';
 
 interface YouTubeSavedUrlsModalProps {
   isOpen: boolean;
@@ -41,6 +42,8 @@ export const YouTubeSavedUrlsModal: React.FC<YouTubeSavedUrlsModalProps> = ({
   const [newTitle, setNewTitle] = useState('');
   const [addError, setAddError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'all' | 'live' | 'vod'>('all');
+
+  useBackHandler(isOpen, onClose);
 
   if (!isOpen) return null;
 

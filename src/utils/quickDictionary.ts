@@ -13,12 +13,6 @@ export interface QuickWordEntry {
   exampleZh?: string;
 }
 
-export interface ContextualExample {
-  sentence: string;
-  translation: string;
-  targetZh?: string;
-}
-
 /**
  * Extract clean single Chinese word/phrase from dictionary raw translation string
  */
@@ -457,7 +451,7 @@ export function lookupQuickWord(rawWord: string): QuickWordEntry | null {
       const base = BUILTIN_DICT[base1];
       return {
         word: clean,
-        phonetic: `/${clean}/`,
+        phonetic: '', // 變化形沒有現成音標，由字典視窗上網補
         pos: 'v. (過去式)',
         zh: `${base.zh.split('、')[0]}了（${base.word} 的過去式）`,
         def: `Past tense of ${base.word}: ${base.def || ''}`,
@@ -468,7 +462,7 @@ export function lookupQuickWord(rawWord: string): QuickWordEntry | null {
       const base = BUILTIN_DICT[base2];
       return {
         word: clean,
-        phonetic: `/${clean}/`,
+        phonetic: '', // 變化形沒有現成音標，由字典視窗上網補
         pos: 'v. (過去式)',
         zh: `${base.zh.split('、')[0]}了（${base.word} 的過去式）`,
         def: `Past tense of ${base.word}: ${base.def || ''}`,
@@ -485,7 +479,7 @@ export function lookupQuickWord(rawWord: string): QuickWordEntry | null {
       const base = BUILTIN_DICT[base1];
       return {
         word: clean,
-        phonetic: `/${clean}/`,
+        phonetic: '', // 變化形沒有現成音標，由字典視窗上網補
         pos: 'v. (現在分詞/進行式)',
         zh: `正在${base.zh.split('、')[0]}（${base.word} 的進行式）`,
         def: `Present participle of ${base.word}`,
@@ -496,7 +490,7 @@ export function lookupQuickWord(rawWord: string): QuickWordEntry | null {
       const base = BUILTIN_DICT[base2];
       return {
         word: clean,
-        phonetic: `/${clean}/`,
+        phonetic: '', // 變化形沒有現成音標，由字典視窗上網補
         pos: 'v. (現在分詞/進行式)',
         zh: `正在${base.zh.split('、')[0]}（${base.word} 的進行式）`,
         def: `Present participle of ${base.word}`,
@@ -513,7 +507,7 @@ export function lookupQuickWord(rawWord: string): QuickWordEntry | null {
       const base = BUILTIN_DICT[base1];
       return {
         word: clean,
-        phonetic: `/${clean}/`,
+        phonetic: '', // 變化形沒有現成音標，由字典視窗上網補
         pos: 'n. (複數) / v. (單數動詞)',
         zh: `${base.zh}（複數/第三人稱）`,
         def: base.def,
@@ -524,7 +518,7 @@ export function lookupQuickWord(rawWord: string): QuickWordEntry | null {
       const base = BUILTIN_DICT[base2];
       return {
         word: clean,
-        phonetic: `/${clean}/`,
+        phonetic: '', // 變化形沒有現成音標，由字典視窗上網補
         pos: 'n. (複數) / v. (單數動詞)',
         zh: `${base.zh}（複數/第三人稱）`,
         def: base.def,
@@ -540,7 +534,7 @@ export function lookupQuickWord(rawWord: string): QuickWordEntry | null {
       const entry = BUILTIN_DICT[base];
       return {
         word: clean,
-        phonetic: `/${clean}/`,
+        phonetic: '', // 變化形沒有現成音標，由字典視窗上網補
         pos: 'n. (複數)',
         zh: `${entry.zh}（複數）`,
         def: entry.def,
@@ -556,7 +550,7 @@ export function lookupQuickWord(rawWord: string): QuickWordEntry | null {
       const entry = BUILTIN_DICT[base];
       return {
         word: clean,
-        phonetic: `/${clean}/`,
+        phonetic: '', // 變化形沒有現成音標，由字典視窗上網補
         pos: 'adv.',
         zh: `${entry.zh}地（副詞）`,
         def: entry.def,
@@ -567,447 +561,3 @@ export function lookupQuickWord(rawWord: string): QuickWordEntry | null {
 
   return null;
 }
-
-/**
- * Generate a distinct, definition-aware contextual example sentence and translation for any vocabulary word.
- * Guarantees no duplicate sentences across multiple meanings.
- */
-export function generateContextualExample(
-  word: string,
-  pos: string = '',
-  index: number = 0,
-  definition: string = '',
-  usedSentences?: Set<string>,
-  targetZhRaw?: string
-): ContextualExample {
-  const clean = (word || '').trim();
-  if (!clean) {
-    return { sentence: '', translation: '' };
-  }
-
-  // Proper noun capitalization: if word starts with uppercase, preserve it; otherwise capitalize first letter if suitable
-  const isOriginallyCapitalized = /^[A-Z]/.test(clean);
-  const displayWord = isOriginallyCapitalized ? clean : clean.toLowerCase();
-  const capitalizedWord = clean.charAt(0).toUpperCase() + clean.slice(1);
-
-  // Extract clean Chinese translation for the target word
-  const builtinMatched = lookupQuickWord(clean.toLowerCase());
-  const extractedZh = extractCleanZhWord(targetZhRaw) || extractCleanZhWord(builtinMatched?.zh);
-  const zhTarget = extractedZh || displayWord;
-
-  // 1. If index is 0 and builtin dictionary has curated example & translation
-  if (index === 0) {
-    if (builtinMatched?.example) {
-      const sentence = builtinMatched.example;
-      if (!usedSentences || !usedSentences.has(sentence)) {
-        if (usedSentences) usedSentences.add(sentence);
-        return {
-          sentence,
-          translation: builtinMatched.exampleZh || '',
-          targetZh: extractedZh,
-        };
-      }
-    }
-  }
-
-  const defLower = (definition || '').toLowerCase();
-  const p = (pos || '').toLowerCase();
-
-  // 2. Definition-aware contextual smart generation (for words like "stanford", "transit", "court", etc.)
-  const contextCandidates: ContextualExample[] = [];
-
-  // University / College / Education / Academic
-  if (
-    defLower.includes('university') ||
-    defLower.includes('college') ||
-    defLower.includes('campus') ||
-    defLower.includes('academic') ||
-    defLower.includes('school') ||
-    defLower.includes('institute')
-  ) {
-    contextCandidates.push(
-      {
-        sentence: `Researchers at ${capitalizedWord} announced a major scientific discovery today.`,
-        translation: `${capitalizedWord}大學的研究人員今天宣布了一項重大科學發現。`,
-        targetZh: extractedZh,
-      },
-      {
-        sentence: `She completed her graduate studies at ${capitalizedWord} with top honors.`,
-        translation: `她在${capitalizedWord}大學以優異成績完成了研究所學位。`,
-        targetZh: extractedZh,
-      },
-      {
-        sentence: `The professor from ${capitalizedWord} shared key insights during the radio interview.`,
-        translation: `來自${capitalizedWord}大學的教授在廣播專訪中分享了關鍵見解。`,
-        targetZh: extractedZh,
-      }
-    );
-  }
-
-  // Surname / Name / Family / Person
-  if (
-    defLower.includes('surname') ||
-    defLower.includes('habitational') ||
-    defLower.includes('family name') ||
-    defLower.includes('person') ||
-    defLower.includes('named after')
-  ) {
-    contextCandidates.push(
-      {
-        sentence: `Professor ${capitalizedWord} delivered an insightful address during the symposium.`,
-        translation: `${capitalizedWord}教授在座談會上發表了一場深刻的演講。`,
-        targetZh: extractedZh,
-      },
-      {
-        sentence: `The historic library was founded by the ${capitalizedWord} family in the nineteenth century.`,
-        translation: `這座歷史悠久的圖書館是由${capitalizedWord}家族於十九世紀創立的。`,
-        targetZh: extractedZh,
-      },
-      {
-        sentence: `Dr. ${capitalizedWord} answered questions from listeners during the live broadcast.`,
-        translation: `${capitalizedWord}博士在即時廣播中親切回答了聽眾的提問。`,
-        targetZh: extractedZh,
-      }
-    );
-  }
-
-  // City / Town / Place / County / Geographical
-  if (
-    defLower.includes('city') ||
-    defLower.includes('town') ||
-    defLower.includes('county') ||
-    defLower.includes('village') ||
-    defLower.includes('settlement') ||
-    defLower.includes('capital of')
-  ) {
-    contextCandidates.push(
-      {
-        sentence: `The news team traveled to ${capitalizedWord} to report on local community developments.`,
-        translation: `新聞採訪團隊前往${capitalizedWord}報導當地社區的最新動態。`,
-        targetZh: extractedZh,
-      },
-      {
-        sentence: `Residents across ${capitalizedWord} participated in the annual civic forum.`,
-        translation: `${capitalizedWord}各地的居民積極參與了這場年度市民論壇。`,
-        targetZh: extractedZh,
-      }
-    );
-  }
-
-  // Transport / Vehicle / Traffic
-  if (
-    defLower.includes('vehicle') ||
-    defLower.includes('car') ||
-    defLower.includes('truck') ||
-    defLower.includes('traffic') ||
-    defLower.includes('transit') ||
-    defLower.includes('road') ||
-    defLower.includes('highway')
-  ) {
-    contextCandidates.push(
-      {
-        sentence: `Traffic reports advised drivers to exercise caution regarding the ${displayWord}.`,
-        translation: `交通路況提醒駕駛人行經該路段時注意${zhTarget}狀況。`,
-        targetZh: extractedZh,
-      },
-      {
-        sentence: `Emergency personnel were dispatched to manage the situation involving the ${displayWord}.`,
-        translation: `緊急應變小組已出動以處置涉及該${zhTarget}的現場狀況。`,
-        targetZh: extractedZh,
-      },
-      {
-        sentence: `The local transit authority updated guidelines concerning ${displayWord} safety.`,
-        translation: `當地大眾運輸主管機關發布了關於${zhTarget}安全的最新指引。`,
-        targetZh: extractedZh,
-      }
-    );
-  }
-
-  // Law / Court / Legal / Police
-  if (
-    defLower.includes('law') ||
-    defLower.includes('court') ||
-    defLower.includes('police') ||
-    defLower.includes('judge') ||
-    defLower.includes('legal') ||
-    defLower.includes('crime')
-  ) {
-    contextCandidates.push(
-      {
-        sentence: `Legal analysts examined how the court's ruling impacts ${displayWord} across the region.`,
-        translation: `法律分析師深入探討了法院判決對全區${zhTarget}所帶來的影響。`,
-        targetZh: extractedZh,
-      },
-      {
-        sentence: `Authorities held a press conference to provide clear details on the ${displayWord}.`,
-        translation: `當局舉行了新聞發布會，就該${zhTarget}提供了詳實的說明。`,
-        targetZh: extractedZh,
-      }
-    );
-  }
-
-  // Economy / Finance / Market / Business / Money
-  if (
-    defLower.includes('money') ||
-    defLower.includes('market') ||
-    defLower.includes('economy') ||
-    defLower.includes('finance') ||
-    defLower.includes('bank') ||
-    defLower.includes('cost') ||
-    defLower.includes('price')
-  ) {
-    contextCandidates.push(
-      {
-        sentence: `Economists discussed the broader market implications surrounding ${displayWord} today.`,
-        translation: `經濟學家今天討論了圍繞${zhTarget}的整體市場影響。`,
-        targetZh: extractedZh,
-      },
-      {
-        sentence: `Investors closely watched financial indicators related to ${displayWord} this morning.`,
-        translation: `投資人今天上午密切關注與${zhTarget}相關的各項金融指標。`,
-        targetZh: extractedZh,
-      }
-    );
-  }
-
-  // Weather / Climate / Atmosphere
-  if (
-    defLower.includes('weather') ||
-    defLower.includes('climate') ||
-    defLower.includes('wind') ||
-    defLower.includes('rain') ||
-    defLower.includes('temperature') ||
-    defLower.includes('atmosphere')
-  ) {
-    contextCandidates.push(
-      {
-        sentence: `Meteorologists noted that ${displayWord} will play a key role in regional weather patterns.`,
-        translation: `氣象學家指出，${zhTarget}將在區域氣候型態中扮演關鍵角色。`,
-        targetZh: extractedZh,
-      },
-      {
-        sentence: `The seasonal forecast highlights expected changes in ${displayWord} over coming weeks.`,
-        translation: `季節預報著重強調了未來數週內${zhTarget}可能發生的轉變。`,
-        targetZh: extractedZh,
-      }
-    );
-  }
-
-  // Pick definition-aware candidate if available and not used
-  for (const cand of contextCandidates) {
-    if (!usedSentences || !usedSentences.has(cand.sentence)) {
-      if (usedSentences) usedSentences.add(cand.sentence);
-      return cand;
-    }
-  }
-
-  // 3. Fallback to Diversified POS Template Pools with pre-translated Chinese
-  let pool: ContextualExample[] = [];
-
-  if (p.includes('adj') || p.includes('形容詞')) {
-    pool = [
-      {
-        sentence: `The news anchor delivered a ${displayWord} summary of today's top headlines.`,
-        translation: `新聞主播對今日的頭條要聞進行了${zhTarget}的概述。`,
-        targetZh: extractedZh,
-      },
-      {
-        sentence: `Finding a ${displayWord} solution remains the primary focus for city planners.`,
-        translation: `尋求一個${zhTarget}的解決方案依然是城市規劃者的首要焦點。`,
-        targetZh: extractedZh,
-      },
-      {
-        sentence: `Community members shared ${displayWord} feedback during the public hearing.`,
-        translation: `社區居民在公聽會中分享了${zhTarget}的反饋意見。`,
-        targetZh: extractedZh,
-      },
-      {
-        sentence: `The morning broadcast provided several ${displayWord} perspectives on the topic.`,
-        translation: `早間廣播節目針對該主題提供了數個${zhTarget}的觀察視角。`,
-        targetZh: extractedZh,
-      },
-      {
-        sentence: `Her ${displayWord} contributions to the project were recognized by the committee.`,
-        translation: `她對該項目的${zhTarget}貢獻獲得了委員會的高度認可。`,
-        targetZh: extractedZh,
-      },
-    ];
-  } else if (p.includes('adv') || p.includes('副詞')) {
-    pool = [
-      {
-        sentence: `The spokesperson ${displayWord} addressed each question raised by the press.`,
-        translation: `發言人${zhTarget}回應了媒體記者提出的每個問題。`,
-        targetZh: extractedZh,
-      },
-      {
-        sentence: `The transit system operated ${displayWord} throughout the morning rush hour.`,
-        translation: `大眾運輸系統在早間通勤高峰期保持${zhTarget}運轉。`,
-        targetZh: extractedZh,
-      },
-      {
-        sentence: `City officials responded ${displayWord} to ensure community safety.`,
-        translation: `市府官員${zhTarget}採取行動，以確保社區大眾安全。`,
-        targetZh: extractedZh,
-      },
-      {
-        sentence: `The host ${displayWord} summarized the main takeaways of the interview.`,
-        translation: `主持人${zhTarget}總結了本次專訪的核心精髓。`,
-        targetZh: extractedZh,
-      },
-    ];
-  } else if (p.includes('動詞') || p.startsWith('v')) {
-    if (clean.toLowerCase().endsWith('ed')) {
-      pool = [
-        {
-          sentence: `Authorities ${displayWord} the updated safety guidelines to the public today.`,
-          translation: `當局今天向大眾${zhTarget}了最新的安全指導方針。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `The committee ${displayWord} key recommendations following extensive review.`,
-          translation: `在廣泛審視之後，委員會${zhTarget}了重要建議。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `Journalists ${displayWord} on the ongoing developments from the field.`,
-          translation: `新聞記者自第一線現場對持續發展的事件進行了${zhTarget}。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `The strategic plan was positively ${displayWord} by regional leaders.`,
-          translation: `該策略計畫獲得了區域領導團隊的積極${zhTarget}。`,
-          targetZh: extractedZh,
-        },
-      ];
-    } else if (clean.toLowerCase().endsWith('ing')) {
-      pool = [
-        {
-          sentence: `Reporters are actively ${displayWord} the developing community story.`,
-          translation: `記者正積極${zhTarget}這則持續發酵的社區新聞。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `The team has spent months ${displayWord} sustainable solutions for residents.`,
-          translation: `團隊花了數月時間為居民${zhTarget}可持續的解決方案。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `Analysts are closely ${displayWord} changes across the local economy.`,
-          translation: `分析師正密切${zhTarget}在地經濟的各項變化。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `Broadcasters were ${displayWord} live updates as the briefing concluded.`,
-          translation: `隨著簡報會結束，廣播員正在${zhTarget}即時快訊。`,
-          targetZh: extractedZh,
-        },
-      ];
-    } else {
-      pool = [
-        {
-          sentence: `Radio hosts often ${displayWord} essential guidance for morning commuters.`,
-          translation: `廣播主持人經常為晨間通勤族${zhTarget}必要指引。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `Organizations are collaborating to ${displayWord} effective new programs.`,
-          translation: `各機構正通力合作以${zhTarget}行之有效的新方案。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `Officials plan to ${displayWord} key strategies in the upcoming quarter.`,
-          translation: `官員計劃在下一季度${zhTarget}核心策略。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `Listeners are invited to ${displayWord} during the open discussion segment.`,
-          translation: `在開放討論環節中，電台誠摯邀請聽眾共同${zhTarget}。`,
-          targetZh: extractedZh,
-        },
-      ];
-    }
-  } else {
-    // Nouns & general vocabulary
-    if (clean.toLowerCase().endsWith('s') && clean.length > 3 && !clean.toLowerCase().endsWith('ss')) {
-      pool = [
-        {
-          sentence: `Recent ${displayWord} have attracted significant public interest across the region.`,
-          translation: `近期的這些${zhTarget}引起了整個地區的大眾高度關注。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `Officials reviewed several critical ${displayWord} during the morning briefing.`,
-          translation: `官員在晨間簡報中審視了數項關鍵的${zhTarget}。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `Analysts are tracking how these ${displayWord} will influence community life.`,
-          translation: `分析師正在追蹤這些${zhTarget}將如何影響社區生活。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `New policies regarding ${displayWord} will take effect starting next month.`,
-          translation: `關於${zhTarget}的新政策將於下月起正式生效。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `Community groups organized discussions around the challenges of ${displayWord}.`,
-          translation: `社區團體圍繞著這些${zhTarget}所帶來的挑戰組織了多場專題研討。`,
-          targetZh: extractedZh,
-        },
-      ];
-    } else {
-      const nounWord = isOriginallyCapitalized ? capitalizedWord : displayWord;
-      pool = [
-        {
-          sentence: `Recent coverage highlighted new developments regarding ${nounWord}.`,
-          translation: `近期的新聞報導著重指出了關於${zhTarget}的最新進展。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `Experts shared valuable insights on ${nounWord} during the panel interview.`,
-          translation: `專家在座談專訪中分享了關於${zhTarget}的寶貴洞見。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `A comprehensive assessment of ${nounWord} was presented to local leaders.`,
-          translation: `一份關於${zhTarget}的全面評估報告已呈遞給在地領導團隊。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `Community interest in ${nounWord} has grown considerably this year.`,
-          translation: `今年大眾對${zhTarget}的關注度有了顯著提升。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `Finding an innovative approach to ${nounWord} is vital for long-term progress.`,
-          translation: `為${zhTarget}開創嶄新路徑對長遠發展至關重要。`,
-          targetZh: extractedZh,
-        },
-        {
-          sentence: `Our radio station frequently explores important topics related to ${nounWord}.`,
-          translation: `本廣播電台經常深入探討與${zhTarget}相關的焦點話題。`,
-          targetZh: extractedZh,
-        },
-      ];
-    }
-  }
-
-  // Cycle through pool starting from index
-  for (let offset = 0; offset < pool.length; offset++) {
-    const candidate = pool[(index + offset) % pool.length];
-    if (!usedSentences || !usedSentences.has(candidate.sentence)) {
-      if (usedSentences) usedSentences.add(candidate.sentence);
-      return candidate;
-    }
-  }
-
-  // Fallback
-  const fallback = pool[index % pool.length] || {
-    sentence: `Listeners sent in comments discussing the impact of ${displayWord}.`,
-    translation: `聽眾紛紛來信留言，探討${zhTarget}所帶來的廣泛影響。`,
-    targetZh: extractedZh,
-  };
-  return fallback;
-}
-

@@ -262,6 +262,14 @@ class WebAppInterface(
         }
     }
 
+    /** 網頁有彈出視窗開著時為 true：返回鍵改成關閉視窗。 */
+    @JavascriptInterface
+    fun setWebBackEnabled(enabled: Boolean) {
+        Handler(Looper.getMainLooper()).post {
+            MainActivity.currentInstance?.setWebBackEnabled(enabled)
+        }
+    }
+
     /** 影片播放頁顯示時呼叫，允許手機打橫自動進入全螢幕。 */
     @JavascriptInterface
     fun setVideoRotationAllowed(allowed: Boolean) {

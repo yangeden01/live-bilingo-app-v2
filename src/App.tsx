@@ -18,6 +18,7 @@ import { sanitizeTranscriptText, isHallucinationLoop } from './utils/textSanitiz
 import { getPersistentItem, setPersistentItem } from './utils/persistentStorage';
 import { useReadingModeSnapDetent } from './hooks/useReadingModeSnapDetent';
 import { isStationUrlMatch } from './utils/stationHelper';
+import { useBackHandler } from './utils/backHandler';
 import { Radio, Youtube, Tv, Code2, Smartphone, Cpu, CheckCircle2, Sparkles, Volume2, ShieldCheck, Download, ListMusic, BookOpen, RefreshCw, Copy, Play, Pause, Sun, Moon, Bell, Power, ArrowUp, ArrowDown, Repeat, ChevronDown, Check } from 'lucide-react';
 
 const DEFAULT_STATIONS: RadioStation[] = [
@@ -460,6 +461,9 @@ export default function App() {
   }, [activeStation]);
   const [isStationModalOpen, setIsStationModalOpen] = useState(false);
   const [isDictOpen, setIsDictOpen] = useState(false);
+  useBackHandler(showInstallModal, () => setShowInstallModal(false));
+  useBackHandler(showNotificationPrompt, handleDismissNotificationPrompt);
+  useBackHandler(showExitModal, () => setShowExitModal(false));
   const [dictWord, setDictWord] = useState('');
 
   // Global Reading Mode State (Auto System + Ambient Light Sensor | Paper | Light | Dark)

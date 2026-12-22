@@ -21,6 +21,7 @@ import { convertChinese, ChineseVariant } from '../utils/chineseConverter';
 import { getWordDifficulty } from '../utils/cefrDifficulty';
 import { getPersistentItem, setPersistentItem } from '../utils/persistentStorage';
 import { translateEnglishToChinese } from '../utils/clientTranslation';
+import { useBackHandler } from '../utils/backHandler';
 
 interface Props {
   isOpen: boolean;
@@ -226,6 +227,8 @@ export const FlashcardQuizModal: React.FC<Props> = ({
     }
   };
 
+  useBackHandler(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const total = shuffledWords.length;
@@ -364,7 +367,7 @@ export const FlashcardQuizModal: React.FC<Props> = ({
                   )}
                   {quickInfo?.phonetic && (
                     <span className="text-xs font-mono font-bold opacity-70 truncate hidden sm:inline">
-                      /{quickInfo.phonetic}/
+                      {quickInfo.phonetic}
                     </span>
                   )}
                 </div>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
+import { useBackHandler } from '../utils/backHandler';
 import { X, Moon, Clock, Plus, BellOff, Volume2, Sparkles } from 'lucide-react';
 
 interface Props {
@@ -21,6 +22,8 @@ export const SleepTimerModal: React.FC<Props> = ({
   onAddMinutes,
   theme = 'dark',
 }) => {
+  useBackHandler(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const presets = [

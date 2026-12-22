@@ -18,6 +18,8 @@ import { sanitizeTranscriptText, isHallucinationLoop } from './utils/textSanitiz
 import { getPersistentItem, setPersistentItem } from './utils/persistentStorage';
 import { useReadingModeSnapDetent } from './hooks/useReadingModeSnapDetent';
 import { isStationUrlMatch } from './utils/stationHelper';
+import { useBackHandler } from './utils/backHandler';
+import { applyUiChineseVariant } from './utils/uiChineseVariant';
 import { Radio, Youtube, Tv, Code2, Smartphone, Cpu, CheckCircle2, Sparkles, Volume2, ShieldCheck, Download, ListMusic, BookOpen, RefreshCw, Copy, Play, Pause, Sun, Moon, Bell, Power, ArrowUp, ArrowDown, Repeat, ChevronDown, Check } from 'lucide-react';
 
 const DEFAULT_STATIONS: RadioStation[] = [
@@ -460,6 +462,9 @@ export default function App() {
   }, [activeStation]);
   const [isStationModalOpen, setIsStationModalOpen] = useState(false);
   const [isDictOpen, setIsDictOpen] = useState(false);
+  useBackHandler(showInstallModal, () => setShowInstallModal(false));
+  useBackHandler(showNotificationPrompt, handleDismissNotificationPrompt);
+  useBackHandler(showExitModal, () => setShowExitModal(false));
   const [dictWord, setDictWord] = useState('');
 
   // Global Reading Mode State (Auto System + Ambient Light Sensor | Paper | Light | Dark)
@@ -510,6 +515,11 @@ export default function App() {
     try {
       setPersistentItem('radio_chinese_variant', chineseVariant);
     } catch (e) {}
+  }, [chineseVariant]);
+
+  // 選簡體時整個介面一起換成簡體，不只字幕（BLG-06）
+  useEffect(() => {
+    applyUiChineseVariant(chineseVariant);
   }, [chineseVariant]);
 
   useEffect(() => {
@@ -2233,15 +2243,28 @@ export default function App() {
         </div>
       )}
 
-      {/* Floating Watermark Back-to-Reading-Mode Buttons (置頂分頁: 下拉離開時出現上移icon; 閱讀模式: 上拉太置頂時出現下移icon) */}
+      {/* 底部工具列（BLG-24，同步自上架版 285）：「置頂分頁／閱讀模式」與「回歸即時」都放這裡，佔滿寬度，
+          頁面底部留出等高空間（見 index.css .bottom-dock），不會蓋住字幕與按鍵。
+          「回歸即時」由 YouTubeBilingualView 用 portal 放進來；沒有鍵時整條隱藏。 */}
+      <div
+        id="bottom-dock"
+        className={`bottom-dock fixed inset-x-0 bottom-0 z-40 flex items-center justify-center gap-3 px-4 pt-2 border-t ${
+          effectiveTheme === 'paper'
+            ? 'bg-[#FDF8EE] border-[#D8C49E]'
+            : effectiveTheme === 'light'
+            ? 'bg-white border-slate-200'
+            : 'bg-slate-950 border-slate-800'
+        }`}
+        style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom, 0px))' }}
+      >
       <AnimatePresence>
         {activeTab === 'app' && (showBackToReadingFab || showScrollDownToReadingFab) && (
           <motion.button
             key={showBackToReadingFab ? 'back-to-reading-up' : 'back-to-reading-down'}
-            initial={{ opacity: 0, scale: 0.6, y: showBackToReadingFab ? 20 : -20 }}
-            animate={{ opacity: 0.92, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.6, y: showBackToReadingFab ? 20 : -20 }}
-            whileHover={{ opacity: 1, scale: 1.06 }}
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.8 }}
+            whileHover={{ scale: 1.04 }}
             whileTap={{ scale: 0.92 }}
             transition={{ type: 'spring', stiffness: 450, damping: 26 }}
             onClick={handleReturnToReadingMode}
@@ -2252,28 +2275,25 @@ export default function App() {
             }
             aria-label="回到雙語閱讀模式"
             id={showBackToReadingFab ? 'back-to-reading-mode-fab' : 'scroll-down-to-reading-fab'}
-            className={`fixed right-5 sm:right-7 z-40 p-2.5 sm:p-3 rounded-2xl border backdrop-blur-md cursor-pointer flex flex-col items-center justify-center gap-0.5 select-none transition-colors duration-150 group shadow-2xl ${
+            className={`px-3.5 py-1.5 rounded-full border cursor-pointer flex flex-row items-center justify-center gap-1.5 select-none transition-colors duration-150 group ring-2 ${showBackToReadingFab ? 'ring-blue-500/30' : 'ring-emerald-500/30'} ${
               effectiveTheme === 'paper'
-                ? 'bg-[#FFFDF7]/90 border-[#C8B282]/90 text-[#3B2E1E] hover:bg-[#FFFDF7] shadow-[0_10px_28px_rgba(59,46,30,0.22)]'
+                ? 'bg-[#FFFDF7] border-[#C8B282] text-[#3B2E1E]'
                 : effectiveTheme === 'light'
-                ? 'bg-white/90 border-slate-300/90 text-slate-800 hover:bg-white shadow-[0_10px_28px_rgba(0,0,0,0.16)]'
-                : 'bg-slate-900/90 border-slate-700/90 text-slate-100 hover:bg-slate-800 shadow-[0_10px_28px_rgba(0,0,0,0.65)]'
+                ? 'bg-slate-50 border-slate-300 text-slate-800 hover:bg-white'
+                : 'bg-slate-900 border-slate-700 text-slate-100 hover:bg-slate-800'
             }`}
-            style={{
-              bottom: 'max(1.25rem, calc(env(safe-area-inset-bottom, 0px) + 1.25rem))',
-            }}
           >
             {showBackToReadingFab ? (
               <>
-                <ArrowUp className="w-5 h-5 text-blue-500 dark:text-blue-400 group-hover:-translate-y-0.5 transition-transform duration-200" />
-                <span className="text-[9px] sm:text-[10px] font-black tracking-tighter leading-none opacity-90 group-hover:opacity-100 whitespace-nowrap">
+                <ArrowUp className="w-4 h-4 text-blue-500 dark:text-blue-400 group-hover:-translate-y-0.5 transition-transform duration-200" />
+                <span className="text-xs font-bold leading-none opacity-90 group-hover:opacity-100 whitespace-nowrap">
                   置頂分頁
                 </span>
               </>
             ) : (
               <>
-                <ArrowDown className="w-5 h-5 text-emerald-500 dark:text-emerald-400 group-hover:translate-y-0.5 transition-transform duration-200" />
-                <span className="text-[9px] sm:text-[10px] font-black tracking-tighter leading-none opacity-90 group-hover:opacity-100 whitespace-nowrap">
+                <ArrowDown className="w-4 h-4 text-emerald-500 dark:text-emerald-400 group-hover:translate-y-0.5 transition-transform duration-200" />
+                <span className="text-xs font-bold leading-none opacity-90 group-hover:opacity-100 whitespace-nowrap">
                   閱讀模式
                 </span>
               </>
@@ -2281,6 +2301,7 @@ export default function App() {
           </motion.button>
         )}
       </AnimatePresence>
+      </div>
 
       {/* Sleep Timer Modal */}
       <SleepTimerModal

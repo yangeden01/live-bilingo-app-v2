@@ -1,5 +1,6 @@
 import React from 'react';
 import { RadioStation } from '../types';
+import { useBackHandler } from '../utils/backHandler';
 import { Radio, Check, Globe, X, ShieldCheck, Activity } from 'lucide-react';
 
 interface Props {
@@ -18,6 +19,8 @@ export const StationManagerModal: React.FC<Props> = ({
   activeStation,
   onSelectStation,
 }) => {
+  useBackHandler(isOpen, onClose);
+
   if (!isOpen) return null;
 
   return (

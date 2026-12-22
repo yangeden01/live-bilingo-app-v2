@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.asSharedFlow
  * Connects to wss://api.deepgram.com/v1/listen with Token Authorization.
  */
 class DeepgramWebSocketClient(
-    private val apiKey: String = "26c44e288a84756af4f80d41436af0bf7cc10715"
+    private val apiKey: String = ""
 ) {
 
     private val client = OkHttpClient.Builder()

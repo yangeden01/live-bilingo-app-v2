@@ -12,8 +12,8 @@ android {
         applicationId = "com.bilingo.radio.internal"
         minSdk = 24
         targetSdk = 36
-        versionCode = 267
-        versionName = "2.6.7"
+        versionCode = 272
+        versionName = "2.7.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

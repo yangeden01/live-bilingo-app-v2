@@ -9,7 +9,7 @@ import https from 'https';
 import { spawn } from 'child_process';
 import { GoogleGenAI } from '@google/genai';
 import { matchExactPhrase, postprocessChineseTranslation, preprocessEnglishForTranslation } from './src/utils/broadcastGlossary';
-import { lookupQuickWord, generateContextualExample } from './src/utils/quickDictionary';
+import { lookupQuickWord } from './src/utils/quickDictionary';
 import { defaultTranscriptProvider } from './server/youtubeTranscriptProvider';
 import { discoverLiveEnglishNews, reportNoCaptionVideo } from './server/youtubeNewsDiscoveryService';
 
@@ -481,7 +481,7 @@ function mockTranslateToTraditionalChinese(englishText: string): string {
 app.get('/api/deepgram-config', (req, res) => {
   res.json({
     wsUrl: 'wss://api.deepgram.com/v1/listen?model=nova-2&language=en-US&smart_format=true&interim_results=true',
-    authHeader: 'Token 26c44e288a84756af4f80d41436af0bf7cc10715',
+    authHeader: '',
     defaultStreamUrl: 'https://nhpr.streamguys1.com/nhpr.mp3',
     paragraphDurationSeconds: 10,
   });
@@ -1054,7 +1054,7 @@ app.get('/api/dictionary', async (req, res) => {
   }
 
   const meanings: Array<{ partOfSpeech: string; definition: string; example?: string; exampleTranslation?: string; chineseTranslation?: string }> = [];
-  let phonetic = `/${word}/`;
+  let phonetic = ''; // 查不到就留空，不拿拼字當音標
   let audioUrl = '';
 
   // 1. Datamuse query (Fast, ultra-reliable definitions & parts of speech)
@@ -1135,16 +1135,6 @@ app.get('/api/dictionary', async (req, res) => {
     const transObj = await translateWithGeminiOrFallback(word);
     chineseTranslation = transObj.text || '';
   } catch (e) {}
-
-  // Ensure each meaning has a distinct example sentence and translation
-  const usedSentences = new Set<string>();
-  meanings.forEach((m, idx) => {
-    if (!m.example) {
-      const generated = generateContextualExample(word, m.partOfSpeech, idx, m.definition, usedSentences, chineseTranslation);
-      m.example = generated.sentence;
-      m.exampleTranslation = generated.translation;
-    }
-  });
 
   return res.json({
     word,

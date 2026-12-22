@@ -148,4 +148,4 @@ export interface YouTubeNewsResponse {
   message?: string;
 }
 
-export const APP_VERSION = 'v2.6.1';
+export const APP_VERSION = 'v2.7.2';

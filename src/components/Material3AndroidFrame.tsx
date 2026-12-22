@@ -43,6 +43,7 @@ import { getPersistentItem, setPersistentItem } from '../utils/persistentStorage
 import { lookupQuickWord } from '../utils/quickDictionary';
 import { translateEnglishToChinese } from '../utils/clientTranslation';
 import { speakText } from '../utils/tts';
+import { useBackHandler } from '../utils/backHandler';
 
 interface Props {
   subtitles: SubtitleItem[];
@@ -99,6 +100,7 @@ export const Material3AndroidFrame: React.FC<Props> = ({
     message: string;
     confirmText: string;
   } | null>(null);
+  useBackHandler(confirmModal !== null, () => setConfirmModal(null));
   const [localFontSize, setLocalFontSize] = useState<SubtitleFontSize>(() => {
     try {
       const saved = getPersistentItem('radio_subtitle_font_size');
@@ -1482,7 +1484,7 @@ export const Material3AndroidFrame: React.FC<Props> = ({
                                   ? 'bg-slate-100 text-slate-700'
                                   : 'bg-slate-900 text-slate-200 border border-slate-700'
                               }`}>
-                                /{phonetic}/
+                                {phonetic}
                               </span>
                             )}
                           </div>

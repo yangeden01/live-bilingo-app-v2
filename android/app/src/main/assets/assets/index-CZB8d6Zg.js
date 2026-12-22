@@ -573,7 +573,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 
 class DeepgramWebSocketClient(
-    private val apiKey: String = "26c44e288a84756af4f80d41436af0bf7cc10715"
+    private val apiKey: String = ""
 ) {
     private val client = OkHttpClient()
     private var webSocket: WebSocket? = null

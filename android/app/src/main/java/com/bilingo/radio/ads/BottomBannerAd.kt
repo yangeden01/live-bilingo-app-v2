@@ -40,8 +40,11 @@ import kotlinx.coroutines.delay
 
 private const val TAG = "LiveBilingoBanner"
 
-/** 橫幅上方的留白：和網頁底部工具列的按鍵保持距離，避免誤按到廣告（AdMob 版位規範）。 */
-private val GAP_ABOVE_BANNER = 8.dp
+/**
+ * 橫幅上方的留白：和網頁底部工具列的按鍵（最佳閱讀畫面、回歸即時）保持約一顆按鈕高，避免誤按到廣告
+ * （AdMob 版位規範）。2026-12-21 Eden 在 S25、Tab S8+ 實測後決定：原本 8dp 太近，改 40dp。
+ */
+private val GAP_ABOVE_BANNER = 40.dp
 
 /**
  * 雲端模擬器沒有實體 GPU，廣告內部的 WebView 用硬體加速會出現 glRasterCHROMIUM 錯誤

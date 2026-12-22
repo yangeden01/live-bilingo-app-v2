@@ -457,7 +457,6 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
   const sttUsage = sttStatus?.sttUsage;
   const groqUsage = sttUsage?.groq;
   const deepgramUsage = sttUsage?.deepgram;
-  const utcResetInfo = sttUsage?.utcResetInfo;
 
   // 備用 Deepgram 是否被啟動
   const isDeepgramBackupActive = Boolean(
@@ -497,10 +496,8 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
     ? Math.max(0, parsedTurboRem)
     : Math.max(0, turboLimit - Number(turboInfo?.requestsToday ?? 0));
 
-  const turboRequests = Math.min(
-    turboLimit,
-    Math.max(Number(turboInfo?.requestsToday ?? 0), isTurboOfficiallyKnown ? turboLimit - turboRemaining : 0)
-  );
+  // 已用＝上限－剩餘，兩個數字才對得起來（手機自己累計的次數含被拒絕的請求）
+  const turboRequests = Math.max(0, turboLimit - turboRemaining);
 
   const turboLimited = describeGroqLimit(dualSharding?.turbo, turboExhausted, groqUsage?.configured !== false);
 
@@ -523,10 +520,8 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
     ? Math.max(0, parsedV3Rem)
     : Math.max(0, v3Limit - Number(v3Info?.requestsToday ?? 0));
 
-  const v3Requests = Math.min(
-    v3Limit,
-    Math.max(Number(v3Info?.requestsToday ?? 0), isV3OfficiallyKnown ? v3Limit - v3Remaining : 0)
-  );
+  // 已用＝上限－剩餘，兩個數字才對得起來（手機自己累計的次數含被拒絕的請求）
+  const v3Requests = Math.max(0, v3Limit - v3Remaining);
 
   const v3Limited = describeGroqLimit(dualSharding?.v3, v3Exhausted, groqUsage?.configured !== false);
 
@@ -670,17 +665,11 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
       activeEngineStr.includes('deepgram')
   );
 
-  // UTC 重置倒數計算
-  const resetCountdownText = (() => {
-    if (utcResetInfo?.hoursRemaining !== undefined && utcResetInfo?.minutesRemaining !== undefined) {
-      return `${utcResetInfo.hoursRemaining}h ${utcResetInfo.minutesRemaining}m`;
-    }
-    const now = new Date();
-    const nextReset = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0));
-    const diff = Math.max(0, nextReset.getTime() - now.getTime());
-    const h = Math.floor(diff / (1000 * 60 * 60));
-    const m = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-    return `${h}h ${m}m`;
+  // 官方回報的額度補滿時間（x-ratelimit-reset-requests），例如 19h26m24s → 19h26m
+  const quotaResetText = (() => {
+    const raw = String((isTurboOfficiallyKnown ? turboInfo?.resetRequests : null) ?? '');
+    const short = raw.replace(/(\d+m)[\d.]+s$/, '$1').replace(/^([\d.]+)s$/, '1m');
+    return isTurboOfficiallyKnown && short ? `Turbo 額度約 ${short} 後補滿` : '額度補滿時間：尚無官方回報';
   })();
 
   return (
@@ -1211,7 +1200,7 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
             <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1 text-[10px] text-slate-400 font-mono">
                 <Clock className="w-3 h-3 text-cyan-400 shrink-0" />
-                <span>00:00 UTC 重置剩餘 {resetCountdownText}</span>
+                <span>{quotaResetText}</span>
               </div>
 
               {/* 主要操作按鈕：⚡ 重新校準字幕 (Force Sync) */}

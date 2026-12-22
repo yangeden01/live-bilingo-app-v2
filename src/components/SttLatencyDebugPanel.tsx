@@ -21,6 +21,31 @@ import { SttLatencyStats, getSttStreamStats } from '../main';
 import { safeApiFetch } from '../utils/safeFetch';
 import { APP_VERSION } from '../types';
 
+/** 等待時間的白話寫法 */
+const formatWait = (seconds: number) => (seconds < 60 ? `${seconds} 秒` : `${Math.ceil(seconds / 60)} 分鐘`);
+
+/** Groq 模型目前不能用時的說明；正常時回傳 null。短期限流與今日用完要分清楚。 */
+const describeGroqLimit = (info: any, exhausted: boolean) => {
+  const red = 'bg-rose-950 text-rose-300 border border-rose-800';
+  const wait = Number(info?.cooldownSeconds || 0);
+  const reason = info?.limitReason ? `（${info.limitReason}）` : '';
+  const retry = wait > 0 ? `約 ${formatWait(wait)}後自動再試。` : '下一段語音會自動再試。';
+  if (info?.lastStatus === 401 || info?.lastStatus === 403) {
+    return { badge: '🔴 金鑰被拒', badgeClass: red, detail: `Groq 不接受這把金鑰（HTTP ${info.lastStatus}），需要更換金鑰。` };
+  }
+  if (exhausted) {
+    return { badge: '🔴 今日額度用完', badgeClass: red, detail: `官方回報今日額度用完${reason}。${retry}` };
+  }
+  if (wait > 0) {
+    return {
+      badge: '🟡 暫時限流',
+      badgeClass: 'bg-amber-950 text-amber-300 border border-amber-700',
+      detail: `用得太密，官方暫時限流${reason}，不是今日用完。${retry}`,
+    };
+  }
+  return null;
+};
+
 interface SttLatencyDebugPanelProps {
   sttConnected: boolean;
   activeStationName: string;
@@ -230,9 +255,7 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                 'whisper-large-v3-turbo': {
                   requestsToday: maxTurboToday,
                   remainingRequests:
-                    nModels['whisper-large-v3-turbo']?.remainingRequests ??
-                    cloudModels['whisper-large-v3-turbo']?.remainingRequests ??
-                    null,
+                    (nModels['whisper-large-v3-turbo'] ?? cloudModels['whisper-large-v3-turbo'])?.remainingRequests ?? null,
                   limitRequests: '2000',
                   resetRequests:
                     nModels['whisper-large-v3-turbo']?.resetRequests ??
@@ -242,9 +265,7 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                 'whisper-large-v3': {
                   requestsToday: maxV3Today,
                   remainingRequests:
-                    nModels['whisper-large-v3']?.remainingRequests ??
-                    cloudModels['whisper-large-v3']?.remainingRequests ??
-                    null,
+                    (nModels['whisper-large-v3'] ?? cloudModels['whisper-large-v3'])?.remainingRequests ?? null,
                   limitRequests: '2000',
                   resetRequests:
                     nModels['whisper-large-v3']?.resetRequests ??
@@ -464,17 +485,17 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
     (isTurboOfficiallyKnown && parsedTurboRem === 0)
   );
 
-  const turboRemaining = turboExhausted
-    ? 0
-    : isTurboOfficiallyKnown && parsedTurboRem >= 0
-    ? parsedTurboRem
-    : Math.max(0, turboLimit - Number(turboInfo?.requestsToday ?? (groqUsage?.requestsTodayUtc ? Math.min(2000, groqUsage.requestsTodayUtc) : 0)));
+  // 用完與否看官方回報，數字照實顯示，不因為被限流就填滿
+  const turboRemaining = isTurboOfficiallyKnown
+    ? Math.max(0, parsedTurboRem)
+    : Math.max(0, turboLimit - Number(turboInfo?.requestsToday ?? 0));
 
-  const turboRequests = turboExhausted
-    ? turboLimit
-    : isTurboOfficiallyKnown && parsedTurboRem >= 0
-    ? Math.min(turboLimit, Math.max(Number(turboInfo?.requestsToday ?? 0), turboLimit - parsedTurboRem))
-    : Math.min(turboLimit, Number(turboInfo?.requestsToday ?? 0));
+  const turboRequests = Math.min(
+    turboLimit,
+    Math.max(Number(turboInfo?.requestsToday ?? 0), isTurboOfficiallyKnown ? turboLimit - turboRemaining : 0)
+  );
+
+  const turboLimited = describeGroqLimit(dualSharding?.turbo, turboExhausted);
 
   // V3 (第二道免費接棒: 2,000 RPD / 20 RPM)
   const v3Limit = 2000;
@@ -490,17 +511,17 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
     (isV3OfficiallyKnown && parsedV3Rem === 0)
   );
 
-  const v3Remaining = v3Exhausted
-    ? 0
-    : isV3OfficiallyKnown && parsedV3Rem >= 0
-    ? parsedV3Rem
-    : Math.max(0, v3Limit - Number(v3Info?.requestsToday ?? (groqUsage?.requestsTodayUtc && groqUsage.requestsTodayUtc > 2000 ? groqUsage.requestsTodayUtc - 2000 : 0)));
+  // 用完與否看官方回報，數字照實顯示，不因為被限流就填滿
+  const v3Remaining = isV3OfficiallyKnown
+    ? Math.max(0, parsedV3Rem)
+    : Math.max(0, v3Limit - Number(v3Info?.requestsToday ?? 0));
 
-  const v3Requests = v3Exhausted
-    ? v3Limit
-    : isV3OfficiallyKnown && parsedV3Rem >= 0
-    ? Math.min(v3Limit, Math.max(Number(v3Info?.requestsToday ?? 0), v3Limit - parsedV3Rem))
-    : Math.min(v3Limit, Number(v3Info?.requestsToday ?? 0));
+  const v3Requests = Math.min(
+    v3Limit,
+    Math.max(Number(v3Info?.requestsToday ?? 0), isV3OfficiallyKnown ? v3Limit - v3Remaining : 0)
+  );
+
+  const v3Limited = describeGroqLimit(dualSharding?.v3, v3Exhausted);
 
   const bothGroqExhausted = turboExhausted && v3Exhausted;
 
@@ -639,6 +660,8 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
     }
   })();
 
+  const deepgramFailed = deepgramUsage?.status === 'failed';
+  const deepgramRetrySeconds = Number(deepgramUsage?.retrySeconds || 0);
   const isDeepgramActive = Boolean(
     deepgramUsage?.active ||
       isDeepgramBackupActive ||
@@ -926,14 +949,14 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                   </div>
                   <span
                     className={`px-1.5 py-0.5 rounded text-[10px] font-sans font-medium ${
-                      turboExhausted
-                        ? 'bg-rose-950 text-rose-300 border border-rose-800'
+                      turboLimited
+                        ? turboLimited.badgeClass
                         : isTurboActive
                         ? 'bg-emerald-950 text-emerald-300 border border-emerald-800 animate-pulse'
                         : 'bg-slate-800 text-slate-400'
                     }`}
                   >
-                    {turboExhausted ? '🔴 官方已滿 (剩餘 0 次)' : isTurboActive ? '🟢 運作中 (第一主力)' : '⚪ 待命分流'}
+                    {turboLimited ? turboLimited.badge : isTurboActive ? '🟢 運作中 (第一主力)' : '⚪ 待命分流'}
                   </span>
                 </div>
 
@@ -964,10 +987,10 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                     <span className="text-slate-400"> / {turboLimit.toLocaleString()} 次 (RPD)</span>
                   </div>
                   <div className={`text-[10px] font-mono ${turboExhausted ? 'text-rose-400 font-bold' : 'text-cyan-400'}`}>
-                    {turboExhausted ? (
-                      <span>今日剩餘 <strong className="font-bold">0</strong> 次 (官方已滿)</span>
-                    ) : (
+                    {isTurboOfficiallyKnown ? (
                       <span>今日剩餘 <strong className="font-bold">{turboRemaining.toLocaleString()}</strong> 次</span>
+                    ) : (
+                      <span>剩餘次數待官方回報</span>
                     )}
                   </div>
                 </div>
@@ -983,12 +1006,12 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                 </div>
 
                 <div className="text-[9px] text-slate-500 font-sans">
-                  {turboExhausted ? (
+                  {turboLimited ? (
                     <span className="text-rose-400/90 flex items-center gap-1">
-                      ⚠️ 官方 Header 鎖定：剩餘 0 次。重置倒數：{utcResetInfo?.formattedRemaining || '台灣 08:00 AM (UTC 00:00)'}。
+                      ⚠️ {turboLimited.detail}
                     </span>
                   ) : (
-                    <span>🔒 Groq 獨立 20 RPM 速率池。由官方 Header 與伺服器同步鎖定，平板與手機配額完全一致。</span>
+                    <span>🔒 Groq 獨立 20 RPM 速率池。剩餘次數由官方回報，同一把金鑰的所有裝置共用。</span>
                   )}
                 </div>
               </div>
@@ -1010,15 +1033,15 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                   </div>
                   <span
                     className={`px-1.5 py-0.5 rounded text-[10px] font-sans font-medium ${
-                      v3Exhausted
-                        ? 'bg-rose-950 text-rose-300 border border-rose-800'
+                      v3Limited
+                        ? v3Limited.badgeClass
                         : isV3Active || (turboExhausted && !v3Exhausted)
                         ? 'bg-cyan-950 text-cyan-300 border border-cyan-800 animate-pulse'
                         : 'bg-slate-800 text-slate-400'
                     }`}
                   >
-                    {v3Exhausted
-                      ? '🔴 官方已滿 (剩餘 0 次)'
+                    {v3Limited
+                      ? v3Limited.badge
                       : isV3Active || (turboExhausted && !v3Exhausted)
                       ? '🟢 運作中 (接棒主力)'
                       : '⚪ 待命分流'}
@@ -1052,10 +1075,10 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                     <span className="text-slate-400"> / {v3Limit.toLocaleString()} 次 (RPD)</span>
                   </div>
                   <div className={`text-[10px] font-mono ${v3Exhausted ? 'text-rose-400 font-bold' : 'text-cyan-400'}`}>
-                    {v3Exhausted ? (
-                      <span>今日剩餘 <strong className="font-bold">0</strong> 次 (官方已滿)</span>
-                    ) : (
+                    {isV3OfficiallyKnown ? (
                       <span>今日剩餘 <strong className="font-bold">{v3Remaining.toLocaleString()}</strong> 次</span>
+                    ) : (
+                      <span>剩餘次數待官方回報</span>
                     )}
                   </div>
                 </div>
@@ -1071,9 +1094,9 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                 </div>
 
                 <div className="text-[9px] text-slate-500 font-sans">
-                  {v3Exhausted ? (
+                  {v3Limited ? (
                     <span className="text-rose-400/90 flex items-center gap-1">
-                      ⚠️ 官方 Header 鎖定：剩餘 0 次。重置倒數：{utcResetInfo?.formattedRemaining || '台灣 08:00 AM (UTC 00:00)'}。
+                      ⚠️ {v3Limited.detail}
                     </span>
                   ) : (
                     <span>🔄 Groq 獨立 20 RPM 速率池。當 Turbo 滿 2,000 次或速率達上限時無縫分流，確保廣播字幕不斷炊。</span>
@@ -1113,12 +1136,14 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                     </button>
                     <span
                       className={`px-1.5 py-0.5 rounded text-[10px] font-sans font-medium ${
-                        isDeepgramActive
+                        deepgramFailed
+                          ? 'bg-rose-950 text-rose-300 border border-rose-800'
+                          : isDeepgramActive
                           ? 'bg-amber-950 text-amber-300 border border-amber-700 animate-pulse'
                           : 'bg-emerald-950 text-emerald-300 border border-emerald-800'
                       }`}
                     >
-                      {isDeepgramActive ? '🟠 備援運行中' : '🟢 0 耗損待命中 ($0)'}
+                      {deepgramFailed ? '🔴 備援連不上' : isDeepgramActive ? '🟠 備援運行中' : '🟢 0 耗損待命中 ($0)'}
                     </span>
                   </div>
                 </div>
@@ -1156,9 +1181,13 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                 </div>
 
                 <div className="text-[9px] text-slate-400 font-sans">
-                  {bothGroqExhausted ? (
+                  {deepgramFailed ? (
+                    <span className="text-rose-400/90">
+                      ⚠️ 備援連不上（{String(deepgramUsage?.lastError || '原因不明')}），字幕改由 Groq 繼續。{deepgramRetrySeconds > 0 ? `約 ${formatWait(deepgramRetrySeconds)}後才會再試備援。` : '下次需要時會再試備援。'}
+                    </span>
+                  ) : isDeepgramActive ? (
                     <span className="text-amber-300/90">
-                      ⚠️ 因 Groq 雙主力（Turbo ＋ V3）今日 4,000 次官方免費配額已耗盡，已全自動啟動 Deepgram Nova-2 備援，以確保電台雙語字幕不間斷。重置倒數：{utcResetInfo?.formattedRemaining || '台灣 08:00 AM'}。
+                      ⚠️ Groq 兩個模型暫時都不能用，字幕由 Deepgram 付費備援接手，Groq 恢復後會自動切回。
                     </span>
                   ) : (
                     <span>🛡️ 當 Groq 雙模型合計 4,000 次滿載時，才無縫啟動接棒。平常 0 耗損不扣款，點擊「重置計費」可精確掌握各時段 Deepgram 花費。</span>

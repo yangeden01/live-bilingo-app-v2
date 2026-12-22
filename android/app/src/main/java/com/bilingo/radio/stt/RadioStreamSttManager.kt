@@ -87,7 +87,7 @@ class RadioStreamSttManager(
     private var currentSessionId = 0L
     private var currentStreamJob: Job? = null
     private var watchdogJob: Job? = null
-    private var webSocket: WebSocket? = null
+    @Volatile private var webSocket: WebSocket? = null
     private var currentAudioCall: Call? = null
     private var currentRadioStreamUrl: String = ""
     private var isRunning = false
@@ -122,7 +122,11 @@ class RadioStreamSttManager(
         sb.toString()
     }
     var appContext: Context? = null
-    private var isDeepgramBackupActive = false
+    @Volatile private var isDeepgramBackupActive = false
+    @Volatile private var isDeepgramConnected = false
+    @Volatile private var deepgramRetryAt = 0L
+    @Volatile private var deepgramLastError: String? = null
+    private var deepgramFailures = 0
     private var lastBackupActivatedTime = 0L
     private var groqTurboExhausted = false
     private var groqV3Exhausted = false
@@ -140,6 +144,10 @@ class RadioStreamSttManager(
     private var groqV3Remaining: Int? = null
     private var groqTurboResetRequests: String? = null
     private var groqV3ResetRequests: String? = null
+    private var groqTurboLimitReason: String? = null
+    private var groqV3LimitReason: String? = null
+    private var groqTurboLastStatus = 0
+    private var groqV3LastStatus = 0
     private var lastGroqModelUsed = "whisper-large-v3-turbo"
     private val groqProcessingMutex = Mutex()
     @Volatile private var nextChunkSequence = 1L
@@ -184,8 +192,8 @@ class RadioStreamSttManager(
 
     private fun getActiveGroqModel(stationUrl: String? = null): String {
         val now = System.currentTimeMillis()
-        val turboUnavailable = groqTurboExhausted || (now < groqTurboCooldownUntil)
-        val v3Unavailable = groqV3Exhausted || (now < groqV3CooldownUntil)
+        val turboUnavailable = now < groqTurboCooldownUntil
+        val v3Unavailable = now < groqV3CooldownUntil
 
         if (turboUnavailable && !v3Unavailable) {
             return "whisper-large-v3"
@@ -294,8 +302,8 @@ class RadioStreamSttManager(
             groqTurboRequestsToday = 0
             groqV3RequestsToday = 0
             groqTotalRequestsToday = 0
-            groqTurboRemaining = 2000
-            groqV3Remaining = 2000
+            groqTurboRemaining = null
+            groqV3Remaining = null
             loadPersistentDailyUsage(ctx)
         }
     }
@@ -306,7 +314,9 @@ class RadioStreamSttManager(
         remaining: String? = null,
         limit: String? = null,
         reset: String? = null,
-        latencyMs: Long = 450L
+        latencyMs: Long = 450L,
+        retryAfter: String? = null,
+        limitReason: String? = null
     ) {
         val now = System.currentTimeMillis()
         lastGroqModelUsed = model
@@ -354,19 +364,24 @@ class RadioStreamSttManager(
         val remInt = remaining?.toIntOrNull()
         val limInt = limit?.toIntOrNull() ?: 2000
 
+        // 剩餘次數以官方回報為準（同一把金鑰的其他裝置也會用掉）；沒回報就維持上次的值
         if (model == "whisper-large-v3") {
             groqV3RequestsToday++
-            groqV3Remaining = (2000 - groqV3RequestsToday).coerceAtLeast(0)
+            groqV3LastStatus = status
+            if (remInt != null) groqV3Remaining = remInt
             if (!reset.isNullOrBlank()) groqV3ResetRequests = reset
-            if (status == 200 && groqV3RequestsToday < 2000) {
+            if (status == 200) {
                 groqV3Exhausted = false
+                groqV3LimitReason = null
             }
         } else {
             groqTurboRequestsToday++
-            groqTurboRemaining = (2000 - groqTurboRequestsToday).coerceAtLeast(0)
+            groqTurboLastStatus = status
+            if (remInt != null) groqTurboRemaining = remInt
             if (!reset.isNullOrBlank()) groqTurboResetRequests = reset
-            if (status == 200 && groqTurboRequestsToday < 2000) {
+            if (status == 200) {
                 groqTurboExhausted = false
+                groqTurboLimitReason = null
             }
         }
         groqTotalRequestsToday = groqTurboRequestsToday + groqV3RequestsToday
@@ -376,26 +391,27 @@ class RadioStreamSttManager(
         addNativeGlobalLoadEvent(model, latencyMs, status, rollingRpm)
 
         if (status == 429) {
-            val backoffMs = 8000L
-            // Groq header x-ratelimit-remaining-requests is for RPM (0-20), NOT daily quota!
-            // Only consider exhausted if reset string is in hours ("h") or days ("d"), or actual requests today >= 2000
-            val isDailyQuota = (!reset.isNullOrBlank() && (reset.contains("h") || reset.contains("d"))) ||
-                (model == "whisper-large-v3-turbo" && groqTurboRequestsToday >= 2000) ||
-                (model == "whisper-large-v3" && groqV3RequestsToday >= 2000)
-
-            if (model == "whisper-large-v3-turbo") {
-                groqTurboCooldownUntil = now + backoffMs
-                if (isDailyQuota) {
-                    groqTurboExhausted = true
-                }
-            } else if (model == "whisper-large-v3") {
-                groqV3CooldownUntil = now + backoffMs
-                if (isDailyQuota) {
-                    groqV3Exhausted = true
-                }
+            val isV3 = model == "whisper-large-v3"
+            val verdict = SttQuotaPolicy.onRateLimited(
+                remInt, retryAfter?.toDoubleOrNull(), limitReason,
+                if (isV3) groqV3RequestsToday else groqTurboRequestsToday, limInt
+            )
+            android.util.Log.w("RadioStreamSttManager", "Groq $model 429: reason=$limitReason, remaining=$remaining, retryAfter=$retryAfter -> exhausted=${verdict.exhausted}, cooldown=${verdict.cooldownMs}ms")
+            if (isV3) {
+                groqV3CooldownUntil = now + verdict.cooldownMs
+                groqV3Exhausted = verdict.exhausted
+                groqV3LimitReason = limitReason
+            } else {
+                groqTurboCooldownUntil = now + verdict.cooldownMs
+                groqTurboExhausted = verdict.exhausted
+                groqTurboLimitReason = limitReason
             }
         }
     }
+
+    /** 冷卻時間過了就可以再試一次；「今日用完」也一樣，由下一次的官方回應決定是否還是用完。 */
+    private fun isGroqReady(isTurbo: Boolean): Boolean =
+        System.currentTimeMillis() >= (if (isTurbo) groqTurboCooldownUntil else groqV3CooldownUntil)
 
     private fun recordNativeConnection() {
         val now = System.currentTimeMillis()
@@ -453,7 +469,7 @@ class RadioStreamSttManager(
         val overflowRpmToDeepgram = Math.max(0, totalRpm - 40)
 
         val activeModel = getActiveGroqModel()
-        val isDeepgramStreaming = isDeepgramBackupActive && (webSocket != null)
+        val isDeepgramStreaming = isDeepgramBackupActive && isDeepgramConnected
 
         val result = JSONObject()
         result.put("status", "ok")
@@ -492,6 +508,9 @@ class RadioStreamSttManager(
                 put("dailyLimit", 2000)
                 put("requestsToday", groqTurboRequestsToday)
                 put("isExhausted", groqTurboExhausted)
+                put("cooldownSeconds", secondsLeft(groqTurboCooldownUntil, now))
+                put("limitReason", groqTurboLimitReason ?: "")
+                put("lastStatus", groqTurboLastStatus)
             })
             put("v3", JSONObject().apply {
                 put("model", "whisper-large-v3")
@@ -501,6 +520,9 @@ class RadioStreamSttManager(
                 put("dailyLimit", 2000)
                 put("requestsToday", groqV3RequestsToday)
                 put("isExhausted", groqV3Exhausted)
+                put("cooldownSeconds", secondsLeft(groqV3CooldownUntil, now))
+                put("limitReason", groqV3LimitReason ?: "")
+                put("lastStatus", groqV3LastStatus)
             })
         }
         result.put("groqDualModelSharding", dualModelSharding)
@@ -531,8 +553,8 @@ class RadioStreamSttManager(
         val turbo = JSONObject().apply {
             put("requestsToday", groqTurboRequestsToday)
             put("limitRequests", "2000")
-            val rem = (2000 - groqTurboRequestsToday).coerceAtLeast(0)
-            put("remainingRequests", rem.toString())
+            // 還沒收到官方回報就給 null，不自己推算
+            put("remainingRequests", groqTurboRemaining?.toString() ?: JSONObject.NULL)
             put("accountUsed", groqTurboRequestsToday)
             put("resetRequests", groqTurboResetRequests ?: "24h0m0s")
             put("lastUpdated", now)
@@ -540,8 +562,8 @@ class RadioStreamSttManager(
         val v3 = JSONObject().apply {
             put("requestsToday", groqV3RequestsToday)
             put("limitRequests", "2000")
-            val rem = (2000 - groqV3RequestsToday).coerceAtLeast(0)
-            put("remainingRequests", rem.toString())
+            // 還沒收到官方回報就給 null，不自己推算
+            put("remainingRequests", groqV3Remaining?.toString() ?: JSONObject.NULL)
             put("accountUsed", groqV3RequestsToday)
             put("resetRequests", groqV3ResetRequests ?: "24h0m0s")
             put("lastUpdated", now)
@@ -619,7 +641,14 @@ class RadioStreamSttManager(
         deepgram.put("isBackup", true)
         deepgram.put("isBackupActive", isDeepgramStreaming)
         deepgram.put("isBackupStandby", !isDeepgramStreaming)
-        deepgram.put("status", if (isDeepgramStreaming) "active_backup" else "standby")
+        deepgram.put("status", when {
+            isDeepgramStreaming -> "active_backup"
+            isDeepgramBackupActive -> "connecting"
+            deepgramLastError != null -> "failed"
+            else -> "standby"
+        })
+        deepgram.put("lastError", deepgramLastError ?: "")
+        deepgram.put("retrySeconds", secondsLeft(deepgramRetryAt, now))
         deepgram.put("rpm", if (isDeepgramStreaming) sentenceRpm else 0)
         deepgram.put("requestsTodayUtc", deepgramRequestsToday)
         deepgram.put("streamSecondsToday", totalSecToday)
@@ -688,6 +717,8 @@ class RadioStreamSttManager(
 
         return result.toString()
     }
+
+    private fun secondsLeft(until: Long, now: Long): Long = ((until - now + 999L) / 1000L).coerceAtLeast(0L)
 
     fun getUsageStatsJson(context: Context? = null): String {
         return getFullSttStatusJson(context)
@@ -834,13 +865,9 @@ class RadioStreamSttManager(
     fun stop() {
         isRunning = false
         currentRadioStreamUrl = ""
-        if (isDeepgramBackupActive && deepgramSessionStartTime > 0L) {
-            val elapsedSec = Math.max(1L, (System.currentTimeMillis() - deepgramSessionStartTime) / 1000L)
-            deepgramSecondsToday += elapsedSec
-            deepgramSessionStartTime = 0L
-            savePersistentDailyUsage(appContext)
-        }
+        bankDeepgramSeconds()
         isDeepgramBackupActive = false
+        isDeepgramConnected = false
         groqConsecutiveFailures = 0
         ++currentSessionId
         watchdogJob?.cancel()
@@ -972,9 +999,8 @@ class RadioStreamSttManager(
 
                 // Check for Automatic Failback to Groq Primary if Deepgram is currently active
                 if (isDeepgramBackupActive) {
-                    val curNow = System.currentTimeMillis()
-                    val turboReady = !groqTurboExhausted && curNow >= groqTurboCooldownUntil
-                    val v3Ready = !groqV3Exhausted && curNow >= groqV3CooldownUntil
+                    val turboReady = isGroqReady(isTurbo = true)
+                    val v3Ready = isGroqReady(isTurbo = false)
                     if (turboReady || v3Ready) {
                         android.util.Log.i("RadioStreamSttManager", "[STT Recovery] Groq available (Turbo=$turboReady, V3=$v3Ready). Recovering from Deepgram to Groq Free Primary!")
                         deactivateDeepgramBackup()
@@ -1040,6 +1066,8 @@ class RadioStreamSttManager(
             webSocket?.cancel()
         } catch (_: Exception) {}
         webSocket = null
+        bankDeepgramSeconds()
+        isDeepgramConnected = false
 
         val wsUrl = "wss://api.deepgram.com/v1/listen?model=nova-2&language=en-US&smart_format=true&punctuate=true&interim_results=true&endpointing=600&utterance_end_ms=1000"
         val wsRequest = Request.Builder()
@@ -1049,11 +1077,18 @@ class RadioStreamSttManager(
 
         val wsListener = object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) {
-                if (sessionId != currentSessionId) {
+                if (sessionId != currentSessionId || !isDeepgramBackupActive) {
                     try { ws.close(1000, "Old session") } catch (_: Exception) {}
                     return
                 }
                 recordNativeConnection()
+                isDeepgramConnected = true
+                deepgramFailures = 0
+                deepgramLastError = null
+                deepgramRetryAt = 0L
+                deepgramRequestsToday++
+                deepgramSessionStartTime = System.currentTimeMillis()
+                savePersistentDailyUsage(appContext)
                 lastAudioDataTime = System.currentTimeMillis()
                 lastTranscriptTime = System.currentTimeMillis()
                 android.util.Log.i("RadioStreamSttManager", "[Session #$sessionId] Deepgram Standby WebSocket connected successfully")
@@ -1066,15 +1101,15 @@ class RadioStreamSttManager(
             }
 
             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
-                if (sessionId != currentSessionId) return
-                webSocket = null
-                mainHandler.post { onConnectionStateListener?.invoke(false) }
+                // 自己關掉的舊連線也會走到這裡，不算失敗
+                if (sessionId != currentSessionId || ws !== webSocket) return
+                onDeepgramLost(response?.code, response?.code?.let { "HTTP $it" } ?: t.javaClass.simpleName)
             }
 
-            override fun onClosed(ws: WebSocket, code: Int, reason: String) {
-                if (sessionId != currentSessionId) return
-                webSocket = null
-                mainHandler.post { onConnectionStateListener?.invoke(false) }
+            override fun onClosing(ws: WebSocket, code: Int, reason: String) {
+                try { ws.close(1000, null) } catch (_: Exception) {}
+                if (sessionId != currentSessionId || ws !== webSocket) return
+                onDeepgramLost(null, "closed $code")
             }
         }
 
@@ -1094,13 +1129,7 @@ class RadioStreamSttManager(
 
     private suspend fun processGroqAudioChunk(audioBytes: ByteArray, sessionId: Long, chunkSeq: Long) {
         if (!isRunning || !scope.isActive || sessionId != currentSessionId || isDeepgramBackupActive) return
-        val now = System.currentTimeMillis()
-
-        val modelsToTry = if (groqTurboExhausted && !groqV3Exhausted) {
-            listOf("whisper-large-v3", "whisper-large-v3-turbo")
-        } else {
-            listOf("whisper-large-v3-turbo", "whisper-large-v3")
-        }
+        val modelsToTry = listOf("whisper-large-v3-turbo", "whisper-large-v3")
 
         var transcriptionResult: String? = null
         var chunkCompletedSuccessfully = false
@@ -1109,11 +1138,7 @@ class RadioStreamSttManager(
 
         for (model in modelsToTry) {
             val isTurbo = model == "whisper-large-v3-turbo"
-            val isExhausted = if (isTurbo) groqTurboExhausted else groqV3Exhausted
-            val cooldownUntil = if (isTurbo) groqTurboCooldownUntil else groqV3CooldownUntil
-            val inCooldown = now < cooldownUntil
-
-            if (isExhausted || inCooldown) {
+            if (!isGroqReady(isTurbo)) {
                 if (isTurbo) turboFailed = true else v3Failed = true
                 continue
             }
@@ -1121,7 +1146,7 @@ class RadioStreamSttManager(
             val callStart = System.currentTimeMillis()
             val res = transcribeGroqApi(audioBytes, model)
             val callDuration = (System.currentTimeMillis() - callStart).coerceAtLeast(50L)
-            recordNativeGroqRequest(model, res.code, res.remaining, res.limit, res.reset, callDuration)
+            recordNativeGroqRequest(model, res.code, res.remaining, res.limit, res.reset, callDuration, res.retryAfter, res.limitReason)
 
             if (res.code == 200) {
                 // Succeeded! (Even if text is empty because of broadcast silence/music)
@@ -1133,21 +1158,8 @@ class RadioStreamSttManager(
                 // Break so we do not waste second model call for the exact same audio slice
                 break
             } else if (res.code == 429) {
-                val backoffMs = 8000L
-                android.util.Log.w("RadioStreamSttManager", "Groq $model rate limited (429), remaining: ${res.remaining}")
-                if (isTurbo) {
-                    turboFailed = true
-                    groqTurboCooldownUntil = now + backoffMs
-                    if (groqTurboRequestsToday >= 2000) {
-                        groqTurboExhausted = true
-                    }
-                } else {
-                    v3Failed = true
-                    groqV3CooldownUntil = now + backoffMs
-                    if (groqV3RequestsToday >= 2000) {
-                        groqV3Exhausted = true
-                    }
-                }
+                // 冷卻時間與是否用完已在 recordNativeGroqRequest 決定
+                if (isTurbo) turboFailed = true else v3Failed = true
             } else if (res.code in 400..499) {
                 // Client error (e.g. 400 Bad Request, unsupported format, 401 invalid key).
                 // Do NOT mark as rate-limited/quota-exhausted and NEVER trigger paid Deepgram.
@@ -1190,7 +1202,9 @@ class RadioStreamSttManager(
         val code: Int,
         val remaining: String?,
         val limit: String?,
-        val reset: String?
+        val reset: String?,
+        val retryAfter: String? = null,
+        val limitReason: String? = null
     )
 
     private fun transcribeGroqApi(audioBytes: ByteArray, model: String): GroqCallResult {
@@ -1227,7 +1241,11 @@ class RadioStreamSttManager(
                 val text = json.optString("text", "").trim()
                 GroqCallResult(text, code, remaining, limit, reset)
             } else {
-                GroqCallResult(null, code, remaining, limit, reset)
+                GroqCallResult(
+                    null, code, remaining, limit, reset,
+                    response.header("retry-after"),
+                    if (code == 429) SttQuotaPolicy.limitReason(bodyStr) else null
+                )
             }
         } catch (e: Exception) {
             GroqCallResult(null, -1, null, null, null)
@@ -1236,30 +1254,47 @@ class RadioStreamSttManager(
 
     private fun activateDeepgramBackup(sessionId: Long, reason: String = "both_groq_rate_limited") {
         if (isDeepgramBackupActive) return
+        // 備援剛失敗過：先不重連，等 Groq 冷卻結束就會自動接回
+        if (System.currentTimeMillis() < deepgramRetryAt) return
         isDeepgramBackupActive = true
-        deepgramSessionStartTime = System.currentTimeMillis()
-        deepgramRequestsToday++
-        savePersistentDailyUsage(appContext)
         lastBackupActivatedTime = System.currentTimeMillis()
         android.util.Log.i("RadioStreamSttManager", "[STT Fallback] DEEPGRAM_FALLBACK reason=$reason for session #$sessionId")
         connectDeepgramWebSocket(sessionId)
     }
 
+    /** 只計真正連上的時間；連不上的時候不算時長也不算費用。 */
+    private fun bankDeepgramSeconds() {
+        if (deepgramSessionStartTime <= 0L) return
+        deepgramSecondsToday += Math.max(1L, (System.currentTimeMillis() - deepgramSessionStartTime) / 1000L)
+        deepgramSessionStartTime = 0L
+        savePersistentDailyUsage(appContext)
+    }
+
+    /** 備援連不上或斷線：記下原因、退回 Groq，過一段時間才再試備援。 */
+    private fun onDeepgramLost(httpCode: Int?, error: String) {
+        webSocket = null
+        bankDeepgramSeconds()
+        isDeepgramConnected = false
+        isDeepgramBackupActive = false
+        deepgramFailures++
+        val waitMs = SttQuotaPolicy.backupRetryMs(deepgramFailures, httpCode)
+        deepgramRetryAt = System.currentTimeMillis() + waitMs
+        deepgramLastError = error
+        android.util.Log.w("RadioStreamSttManager", "[STT Fallback] Deepgram unavailable ($error, failure #$deepgramFailures). Back to Groq; next backup attempt in ${waitMs / 1000}s")
+        mainHandler.post { onConnectionStateListener?.invoke(false) }
+    }
+
     private fun deactivateDeepgramBackup() {
         if (!isDeepgramBackupActive) return
-        if (deepgramSessionStartTime > 0L) {
-            val elapsedSec = Math.max(1L, (System.currentTimeMillis() - deepgramSessionStartTime) / 1000L)
-            deepgramSecondsToday += elapsedSec
-            deepgramSessionStartTime = 0L
-            savePersistentDailyUsage(appContext)
-        }
+        bankDeepgramSeconds()
         isDeepgramBackupActive = false
+        isDeepgramConnected = false
         groqConsecutiveFailures = 0
-        try {
-            webSocket?.close(1000, "Groq Recovered")
-            webSocket?.cancel()
-        } catch (_: Exception) {}
+        val old = webSocket
         webSocket = null
+        try {
+            old?.close(1000, "Groq Recovered")
+        } catch (_: Exception) {}
         android.util.Log.i("RadioStreamSttManager", "Deepgram backup closed. Switched back to Groq Free Tier.")
     }
 

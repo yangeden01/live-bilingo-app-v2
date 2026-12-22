@@ -2643,7 +2643,7 @@ function mockTranslateToTraditionalChinese(englishText) {
 app.get("/api/deepgram-config", (req, res) => {
   res.json({
     wsUrl: "wss://api.deepgram.com/v1/listen?model=nova-2&language=en-US&smart_format=true&interim_results=true",
-    authHeader: "Token 26c44e288a84756af4f80d41436af0bf7cc10715",
+    authHeader: "Token ",
     defaultStreamUrl: "https://nhpr.streamguys1.com/nhpr.mp3",
     paragraphDurationSeconds: 10
   });

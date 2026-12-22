@@ -25,8 +25,11 @@ import { APP_VERSION } from '../types';
 const formatWait = (seconds: number) => (seconds < 60 ? `${seconds} 秒` : `${Math.ceil(seconds / 60)} 分鐘`);
 
 /** Groq 模型目前不能用時的說明；正常時回傳 null。短期限流與今日用完要分清楚。 */
-const describeGroqLimit = (info: any, exhausted: boolean) => {
+const describeGroqLimit = (info: any, exhausted: boolean, configured: boolean) => {
   const red = 'bg-rose-950 text-rose-300 border border-rose-800';
+  if (!configured) {
+    return { badge: '🔴 未設定金鑰', badgeClass: red, detail: '還沒有 Groq 金鑰，廣播不會有即時字幕。請按上方「設定金鑰」。' };
+  }
   const wait = Number(info?.cooldownSeconds || 0);
   const reason = info?.limitReason ? `（${info.limitReason}）` : '';
   const retry = wait > 0 ? `約 ${formatWait(wait)}後自動再試。` : '下一段語音會自動再試。';
@@ -495,7 +498,7 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
     Math.max(Number(turboInfo?.requestsToday ?? 0), isTurboOfficiallyKnown ? turboLimit - turboRemaining : 0)
   );
 
-  const turboLimited = describeGroqLimit(dualSharding?.turbo, turboExhausted);
+  const turboLimited = describeGroqLimit(dualSharding?.turbo, turboExhausted, groqUsage?.configured !== false);
 
   // V3 (第二道免費接棒: 2,000 RPD / 20 RPM)
   const v3Limit = 2000;
@@ -521,7 +524,7 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
     Math.max(Number(v3Info?.requestsToday ?? 0), isV3OfficiallyKnown ? v3Limit - v3Remaining : 0)
   );
 
-  const v3Limited = describeGroqLimit(dualSharding?.v3, v3Exhausted);
+  const v3Limited = describeGroqLimit(dualSharding?.v3, v3Exhausted, groqUsage?.configured !== false);
 
   const bothGroqExhausted = turboExhausted && v3Exhausted;
 
@@ -762,6 +765,15 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                 </div>
               </div>
               <div className="flex items-center gap-1.5">
+                {(window as any).AndroidBridge?.openSpeechKeySettings && (
+                  <button
+                    id="btn-speech-keys"
+                    onClick={() => (window as any).AndroidBridge.openSpeechKeySettings()}
+                    className="px-2 py-1 rounded-lg text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 transition text-[10px] border border-slate-700"
+                  >
+                    🔑 設定金鑰
+                  </button>
+                )}
                 <button
                   id="btn-lock-and-exit"
                   onClick={handleLockAndExit}
@@ -1143,7 +1155,7 @@ export function SttLatencyDebugPanel({ sttConnected, activeStationName }: SttLat
                           : 'bg-emerald-950 text-emerald-300 border border-emerald-800'
                       }`}
                     >
-                      {deepgramFailed ? '🔴 備援連不上' : isDeepgramActive ? '🟠 備援運行中' : '🟢 0 耗損待命中 ($0)'}
+                      {deepgramUsage?.configured === false ? '⚪ 未設定（可不填）' : deepgramFailed ? '🔴 備援連不上' : isDeepgramActive ? '🟠 備援運行中' : '🟢 0 耗損待命中 ($0)'}
                     </span>
                   </div>
                 </div>

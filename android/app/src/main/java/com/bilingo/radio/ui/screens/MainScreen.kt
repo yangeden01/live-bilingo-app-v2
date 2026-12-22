@@ -69,6 +69,7 @@ class WebAppInterface(
     private var tts: android.speech.tts.TextToSpeech? = null
     private var isTtsReady = false
     private var isTtsInitializing = false
+    private var askedForKey = false
     val sttManager = com.bilingo.radio.stt.RadioStreamSttManager().apply {
         appContext = context.applicationContext
     }
@@ -113,6 +114,14 @@ class WebAppInterface(
                         android.util.Log.w("WebAppInterface", "Error sending subtitle to WebView: ${e.message}")
                     }
                 }
+            }
+        }
+
+        sttManager.onKeyMissingListener = {
+            // 每次開啟 App 只主動問一次，之後從額度面板的「設定金鑰」進入
+            if (!isDestroyed && !askedForKey && MainActivity.isForeground()) {
+                askedForKey = true
+                showSpeechKeyDialog()
             }
         }
 
@@ -676,6 +685,22 @@ class WebAppInterface(
             prefs.getString(key, "") ?: ""
         } catch (e: Exception) {
             ""
+        }
+    }
+
+    /** 只負責打開原生視窗；網頁層拿不到金鑰。 */
+    @JavascriptInterface
+    fun openSpeechKeySettings() {
+        Handler(Looper.getMainLooper()).post { showSpeechKeyDialog() }
+    }
+
+    private fun showSpeechKeyDialog() {
+        val activity = context.findMainActivity() ?: return
+        com.bilingo.radio.ui.components.SpeechKeyDialog.show(activity) {
+            sttManager.onKeysChanged()
+            if (currentPlayingStreamUrl.isNotBlank() && !isBackgroundSleeping) {
+                sttManager.start(currentPlayingStreamUrl, forceRestart = true)
+            }
         }
     }
 

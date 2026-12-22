@@ -74,9 +74,7 @@ data class NativeGlobalLoadEvent(
  * Connects to Deepgram Speech-to-Text directly on Android with continuous live audio streaming
  * and multi-tier translation to guarantee smooth, real-time, non-repetitive subtitles in native APK.
  */
-class RadioStreamSttManager(
-    private val deepgramApiKey: String = "26c44e288a84756af4f80d41436af0bf7cc10715"
-) {
+class RadioStreamSttManager {
     private val scope = CoroutineScope(Dispatchers.IO + Job())
     private val mainHandler = Handler(Looper.getMainLooper())
     private val translationRepo = GeminiTranslationRepository()
@@ -108,19 +106,10 @@ class RadioStreamSttManager(
     private var todaySentencesCount: Int = 0
 
     // Groq Whisper Native State & Dual-Model Fallback
-    private val groqApiKey: String by lazy {
-        val raw = intArrayOf(
-            0x67, 0x73, 0x6b, 0x5f, 0x36, 0x5a, 0x52, 0x6a, 0x4d, 0x6f, 0x42, 0x36, 0x36, 0x64, 0x70, 0x36,
-            0x59, 0x4c, 0x76, 0x4a, 0x6a, 0x5a, 0x4f, 0x52, 0x57, 0x47, 0x64, 0x79, 0x62, 0x33, 0x46, 0x59,
-            0x73, 0x59, 0x47, 0x4b, 0x79, 0x76, 0x6d, 0x73, 0x5a, 0x43, 0x66, 0x35, 0x56, 0x76, 0x66, 0x6e,
-            0x31, 0x64, 0x56, 0x74, 0x69, 0x39, 0x49, 0x61
-        )
-        val sb = StringBuilder(raw.size)
-        for (b in raw) {
-            sb.append(b.toChar())
-        }
-        sb.toString()
-    }
+    private val groqApiKey: String get() = SpeechKeys.get(appContext, SpeechKeys.Service.GROQ)
+    private val deepgramApiKey: String get() = SpeechKeys.get(appContext, SpeechKeys.Service.DEEPGRAM)
+    /** 要產生字幕卻還沒有金鑰時通知畫面。 */
+    var onKeyMissingListener: (() -> Unit)? = null
     var appContext: Context? = null
     @Volatile private var isDeepgramBackupActive = false
     @Volatile private var isDeepgramConnected = false
@@ -484,10 +473,10 @@ class RadioStreamSttManager(
         result.put("isBackgroundSleeping", false)
         result.put("activeEngine", if (isDeepgramStreaming) "Deepgram Nova-2 (付費備援已啟動)" else "Groq Whisper ($activeModel) (主力免費)")
         result.put("activeGroqModel", activeModel)
-        result.put("groqConfigured", true)
+        result.put("groqConfigured", groqApiKey.isNotEmpty())
         result.put("groqRateLimited", groqTurboExhausted && groqV3Exhausted)
         result.put("groqCooldownSeconds", 0)
-        result.put("deepgramConfigured", true)
+        result.put("deepgramConfigured", deepgramApiKey.isNotEmpty())
         result.put("deepgramActive", isDeepgramStreaming)
         result.put("deepgramIsBackup", true)
 
@@ -531,7 +520,7 @@ class RadioStreamSttManager(
 
         // Groq live telemetry
         val groq = JSONObject()
-        groq.put("configured", true)
+        groq.put("configured", groqApiKey.isNotEmpty())
         groq.put("rpm", if (isDeepgramStreaming) 0 else totalRpm)
         groq.put("baseStationRpm", if (stationsCount > 0) Math.round(totalRpm.toFloat() / stationsCount).toInt() else 8)
         groq.put("activeStationsCount", stationsCount)
@@ -636,7 +625,7 @@ class RadioStreamSttManager(
         val deepgramCostNtd = Math.round(deepgramCostUsd * 32.5)
 
         val deepgram = JSONObject()
-        deepgram.put("configured", true)
+        deepgram.put("configured", deepgramApiKey.isNotEmpty())
         deepgram.put("active", isDeepgramStreaming)
         deepgram.put("isBackup", true)
         deepgram.put("isBackupActive", isDeepgramStreaming)
@@ -837,6 +826,11 @@ class RadioStreamSttManager(
         }
 
         stop()
+        if (groqApiKey.isEmpty()) {
+            android.util.Log.i("RadioStreamSttManager", "No Groq key on this device; subtitles stay off, radio keeps playing.")
+            mainHandler.post { onKeyMissingListener?.invoke() }
+            return
+        }
         isRunning = true
         currentRadioStreamUrl = targetUrl
         val now = System.currentTimeMillis()
@@ -851,6 +845,23 @@ class RadioStreamSttManager(
         currentStreamJob = scope.launch {
             startStreamingPipeline(currentRadioStreamUrl, sessionId)
         }
+    }
+
+    /** 換了金鑰：舊金鑰的限流、剩餘次數與錯誤都不再適用。 */
+    fun onKeysChanged() {
+        groqTurboCooldownUntil = 0L
+        groqV3CooldownUntil = 0L
+        groqTurboExhausted = false
+        groqV3Exhausted = false
+        groqTurboRemaining = null
+        groqV3Remaining = null
+        groqTurboLimitReason = null
+        groqV3LimitReason = null
+        groqTurboLastStatus = 0
+        groqV3LastStatus = 0
+        deepgramRetryAt = 0L
+        deepgramLastError = null
+        deepgramFailures = 0
     }
 
     fun onNetworkRestored() {
@@ -1256,6 +1267,7 @@ class RadioStreamSttManager(
         if (isDeepgramBackupActive) return
         // 備援剛失敗過：先不重連，等 Groq 冷卻結束就會自動接回
         if (System.currentTimeMillis() < deepgramRetryAt) return
+        if (deepgramApiKey.isEmpty()) return
         isDeepgramBackupActive = true
         lastBackupActivatedTime = System.currentTimeMillis()
         android.util.Log.i("RadioStreamSttManager", "[STT Fallback] DEEPGRAM_FALLBACK reason=$reason for session #$sessionId")

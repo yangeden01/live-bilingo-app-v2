@@ -538,8 +538,9 @@ export const YouTubeNewsDiscoveryModal: React.FC<YouTubeNewsDiscoveryModalProps>
               <Compass className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h3 id="youtube-news-modal-title" className="text-base sm:text-lg font-bold truncate">
+              {/* 窄螢幕時標籤換到下一行，標題不被擠成「美…」（BLG-13） */}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h3 id="youtube-news-modal-title" className="text-base sm:text-lg font-bold whitespace-nowrap">
                   美語精選頻道
                 </h3>
                 <button

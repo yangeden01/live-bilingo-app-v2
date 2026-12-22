@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { YouTubeBilingualPlayer, YouTubePlayerRef } from './YouTubeBilingualPlayer';
 import { BilingualSubtitleCard } from './BilingualSubtitleCard';
 import { useYouTubeSubtitles } from '../hooks/useYouTubeSubtitles';
@@ -247,6 +248,11 @@ export const YouTubeBilingualView: React.FC<Props> = ({
   const [urlHistory, setUrlHistory] = useState<YouTubeHistoryItem[]>(() => getSavedYouTubeHistory());
   const [showHistoryDropdown, setShowHistoryDropdown] = useState<boolean>(false);
   const [showNewsModal, setShowNewsModal] = useState<boolean>(false);
+  // App 的底部工具列（#bottom-dock）在同一次 render 後才存在，所以在 effect 裡取
+  const [bottomDockEl, setBottomDockEl] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setBottomDockEl(document.getElementById('bottom-dock'));
+  }, []);
   const [showVocabModal, setShowVocabModal] = useState<boolean>(false);
   const [showNotesExportModal, setShowNotesExportModal] = useState<boolean>(false);
   const historyDropdownRef = useRef<HTMLDivElement | null>(null);
@@ -2077,8 +2083,9 @@ export const YouTubeBilingualView: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Floating Return-to-Live Subtitle FAB (Bidirectional: Up or Down) */}
-      {activeSubtitleRelativePos && subtitles.length > 0 && (
+      {/* 回歸即時：放進 App 的底部工具列（#bottom-dock），不再浮在字幕上面（BLG-24）。
+          廣播模式時這個畫面只是藏起來，portal 不會跟著藏，所以要看 isActive */}
+      {isActive && activeSubtitleRelativePos && subtitles.length > 0 && bottomDockEl && createPortal(
         <button
           type="button"
           key="yt-return-to-live-fab"
@@ -2094,26 +2101,24 @@ export const YouTubeBilingualView: React.FC<Props> = ({
                 : '回歸即時播放段落（在下方）'
             }
             id="yt-return-to-live-fab"
-            className={`fixed right-5 sm:right-7 z-40 p-2.5 sm:p-3 rounded-2xl border backdrop-blur-md cursor-pointer flex flex-col items-center justify-center gap-0.5 select-none transition-colors duration-150 group shadow-2xl ${
+            className={`px-3.5 py-1.5 rounded-full border cursor-pointer flex flex-row items-center justify-center gap-1.5 select-none transition-colors duration-150 group ring-2 ring-blue-500/30 ${
               effectiveTheme === 'paper'
-                ? 'bg-[#FFFDF7]/90 border-[#C8B282]/90 text-[#3B2E1E] hover:bg-[#FFFDF7] shadow-[0_10px_28px_rgba(59,46,30,0.22)]'
+                ? 'bg-[#FFFDF7] border-[#C8B282] text-[#3B2E1E]'
                 : effectiveTheme === 'light'
-                ? 'bg-white/90 border-slate-300/90 text-slate-800 hover:bg-white shadow-[0_10px_28px_rgba(0,0,0,0.16)]'
-                : 'bg-slate-900/90 border-slate-700/90 text-slate-100 hover:bg-slate-800 shadow-[0_10px_28px_rgba(0,0,0,0.65)]'
+                ? 'bg-slate-50 border-slate-300 text-slate-800 hover:bg-white'
+                : 'bg-slate-900 border-slate-700 text-slate-100 hover:bg-slate-800'
             }`}
-            style={{
-              bottom: 'max(1.25rem, calc(env(safe-area-inset-bottom, 0px) + 1.25rem))',
-            }}
           >
             {activeSubtitleRelativePos === 'above' ? (
-              <ArrowUp className="w-5 h-5 text-blue-500 dark:text-blue-400 group-hover:-translate-y-0.5 transition-transform duration-200" />
+              <ArrowUp className="w-4 h-4 text-blue-500 dark:text-blue-400 group-hover:-translate-y-0.5 transition-transform duration-200" />
             ) : (
-              <ArrowDown className="w-5 h-5 text-blue-500 dark:text-blue-400 group-hover:translate-y-0.5 transition-transform duration-200" />
+              <ArrowDown className="w-4 h-4 text-blue-500 dark:text-blue-400 group-hover:translate-y-0.5 transition-transform duration-200" />
             )}
-            <span className="text-[9px] sm:text-[10px] font-black tracking-tighter leading-none opacity-90 group-hover:opacity-100 whitespace-nowrap">
+            <span className="text-xs font-bold leading-none opacity-90 group-hover:opacity-100 whitespace-nowrap">
               回歸即時
             </span>
-          </button>
+          </button>,
+          bottomDockEl
         )}
 
       {/* Live English News & Favorites Discovery Modal */}

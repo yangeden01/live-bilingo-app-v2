@@ -232,7 +232,14 @@ export const FlashcardQuizModal: React.FC<Props> = ({
   if (!isOpen) return null;
 
   const total = shuffledWords.length;
-  const progressPercent = total > 0 ? Math.round(((currentIndex + (isCompleted ? 1 : 0)) / total) * 100) : 0;
+  // 進度條算到「目前這一題」：第 1／16 題就有一小段，不會整條空白（BLG-16）
+  const progressPercent = total > 0
+    ? Math.round(((isCompleted ? total : Math.min(currentIndex + 1, total)) / total) * 100)
+    : 0;
+
+  // 底色跟著 App 的閱讀模式走，不用 dark: 樣式（那只看手機系統是否深色）
+  const progressTrackBg =
+    theme === 'paper' ? 'bg-[#E9DCC0]' : theme === 'light' ? 'bg-slate-200' : 'bg-slate-700';
 
   const modalBg =
     theme === 'paper'
@@ -299,7 +306,7 @@ export const FlashcardQuizModal: React.FC<Props> = ({
             <span>進度：第 {Math.min(currentIndex + 1, total)} / {total} 題</span>
             <span>已熟記: {knownWords.size} · 待複習: {reviewWords.size}</span>
           </div>
-          <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+          <div className={`w-full h-2 rounded-full overflow-hidden ${progressTrackBg}`}>
             <div
               className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300 rounded-full"
               style={{ width: `${progressPercent}%` }}

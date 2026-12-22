@@ -186,7 +186,8 @@ class WebAppInterface(
     private var isBackgroundSleeping = false
     private var currentPlayingStreamUrl: String = ""
     private var lastKnownStationName: String = "美東北公共英語新聞"
-    private var currentContentMode: String = "radio"
+    var currentContentMode: String = "radio"
+        private set
 
     fun onAppBackground() {
         Handler(Looper.getMainLooper()).post {
@@ -307,6 +308,7 @@ class WebAppInterface(
                     isBackgroundSleeping = false
                     sttManager.stop()
                     RadioForegroundService.stopNativePlayer()
+                    RadioForegroundService.endMediaSession()
                     RadioForegroundService.updateNotificationInfo(context, lastKnownStationName, false)
                     com.bilingo.radio.widget.RadioAppWidgetProvider.updateWidget(
                         context,

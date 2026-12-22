@@ -13,6 +13,9 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.support.v4.media.MediaMetadataCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -31,6 +34,7 @@ class RadioForegroundService : Service() {
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var exoPlayer: ExoPlayer? = null
+    private var mediaSession: MediaSessionCompat? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate() {
@@ -38,6 +42,76 @@ class RadioForegroundService : Service() {
         activeInstance = this
         createNotificationChannel()
         loadPersistedState()
+        createMediaSession()
+    }
+
+    /** 讓耳機鍵、藍牙裝置、鎖定畫面與系統的播放控制都能操作廣播（不論聲音來自原生播放器或 WebView）。 */
+    private fun createMediaSession() {
+        try {
+            mediaSession = MediaSessionCompat(this, "LiveBilingoRadio").apply {
+                setCallback(object : MediaSessionCompat.Callback() {
+                    override fun onPlay() {
+                        if (!currentIsPlaying) handleMediaCommand(ACTION_PLAY)
+                    }
+                    override fun onPause() {
+                        if (currentIsPlaying) handleMediaCommand(ACTION_PAUSE)
+                    }
+                    override fun onStop() = onPause()
+                    override fun onSkipToNext() = handleMediaCommand(ACTION_NEXT_STATION)
+                    override fun onSkipToPrevious() = handleMediaCommand(ACTION_PREV_STATION)
+                    override fun onCustomAction(action: String?, extras: android.os.Bundle?) {
+                        if (action == ACTION_STOP) handleMediaCommand(ACTION_STOP)
+                    }
+                }, mainHandler)
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("RadioForegroundService", "Failed to create media session", e)
+        }
+    }
+
+    private fun handleMediaCommand(command: String) {
+        // 正在 App 內看 YouTube 時，耳機鍵不可以把廣播打開
+        if (command != ACTION_STOP && MainActivity.isForeground() &&
+            MainActivity.currentInstance?.activeWebAppInterface?.currentContentMode == "youtube"
+        ) return
+        onStartCommand(Intent(this, RadioForegroundService::class.java).setAction(command), 0, 0)
+    }
+
+    /** 廣播真的播過才向系統登記；只開著 App 或在看影片時，不去搶其他 App 的耳機鍵。 */
+    private fun updateMediaSession(stationName: String, isPlaying: Boolean) {
+        val session = mediaSession ?: return
+        try {
+            val state = when {
+                !isPlaying -> PlaybackStateCompat.STATE_PAUSED
+                currentPlaybackState == RadioAppWidgetProvider.STATE_BUFFERING -> PlaybackStateCompat.STATE_BUFFERING
+                else -> PlaybackStateCompat.STATE_PLAYING
+            }
+            session.setMetadata(
+                MediaMetadataCompat.Builder()
+                    .putString(MediaMetadataCompat.METADATA_KEY_TITLE, stationName)
+                    .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "Live Bilingo 廣播")
+                    // 直播沒有長度，系統不會顯示可拖曳的進度條
+                    .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, -1L)
+                    .build()
+            )
+            session.setPlaybackState(
+                PlaybackStateCompat.Builder()
+                    .setActions(
+                        PlaybackStateCompat.ACTION_PLAY or
+                            PlaybackStateCompat.ACTION_PAUSE or
+                            PlaybackStateCompat.ACTION_PLAY_PAUSE or
+                            PlaybackStateCompat.ACTION_STOP or
+                            PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+                            PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
+                    )
+                    .addCustomAction(ACTION_STOP, "關閉", android.R.drawable.ic_menu_close_clear_cancel)
+                    .setState(state, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 1f)
+                    .build()
+            )
+            if (isPlaying) session.isActive = true
+        } catch (e: Exception) {
+            android.util.Log.e("RadioForegroundService", "Failed to update media session", e)
+        }
     }
 
     private fun loadPersistedState() {
@@ -162,6 +236,7 @@ class RadioForegroundService : Service() {
         RadioAppWidgetProvider.saveStreamUrl(applicationContext, currentStationName, currentStreamUrl)
         // App 還留在背景時，先讓 WebView 內的廣播、影片與字幕辨識停下，避免聲音重疊
         MainActivity.currentInstance?.pauseWebViewMediaForNativePlayback()
+        closedByUser = false
         nativeOwnsPlayback = true
         currentIsPlaying = true
         currentPlaybackState = RadioAppWidgetProvider.STATE_BUFFERING
@@ -244,6 +319,7 @@ class RadioForegroundService : Service() {
 
         when (action) {
             ACTION_STOP -> {
+                closedByUser = true
                 if (isAppAlive) {
                     if (mediaControlListener != null) {
                         mediaControlListener?.invoke(ACTION_STOP)
@@ -262,6 +338,7 @@ class RadioForegroundService : Service() {
                     playbackState = RadioAppWidgetProvider.STATE_PAUSED
                 )
                 releaseWakeLock()
+                mediaSession?.isActive = false
                 stopForegroundService()
                 return START_NOT_STICKY
             }
@@ -396,6 +473,7 @@ class RadioForegroundService : Service() {
             releaseWakeLock()
         }
 
+        updateMediaSession(stationName, isPlaying)
         val notification = buildNotification(stationName, statusText, isPlaying)
 
         try {
@@ -451,6 +529,13 @@ class RadioForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        fun stationIntent(requestCode: Int, stationAction: String) = PendingIntent.getService(
+            this,
+            requestCode,
+            Intent(this, RadioForegroundService::class.java).apply { action = stationAction },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val playPauseIcon = if (isPlaying) {
             android.R.drawable.ic_media_pause
         } else {
@@ -469,11 +554,14 @@ class RadioForegroundService : Service() {
             .setOngoing(isPlaying)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
+            .addAction(android.R.drawable.ic_media_previous, "上一台", stationIntent(3, ACTION_PREV_STATION))
             .addAction(playPauseIcon, playPauseTitle, togglePendingIntent)
+            .addAction(android.R.drawable.ic_media_next, "下一台", stationIntent(4, ACTION_NEXT_STATION))
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "關閉", stopPendingIntent)
             .setStyle(
                 androidx.media.app.NotificationCompat.MediaStyle()
-                    .setShowActionsInCompactView(0, 1)
+                    .setShowActionsInCompactView(0, 1, 2)
+                    .setMediaSession(mediaSession?.takeIf { it.isActive }?.sessionToken)
             )
 
         return builder.build()
@@ -533,6 +621,11 @@ class RadioForegroundService : Service() {
         try {
             exoPlayer?.release()
             exoPlayer = null
+        } catch (_: Exception) {}
+        try {
+            mediaSession?.isActive = false
+            mediaSession?.release()
+            mediaSession = null
         } catch (_: Exception) {}
         stopForegroundService()
         super.onDestroy()
@@ -612,6 +705,10 @@ class RadioForegroundService : Service() {
         @Volatile
         var nativeOwnsPlayback: Boolean = false
 
+        /** 使用者（或定時）已關閉廣播：網頁遲到的「已暫停」回報不可以再把服務與通知叫回來，直到再次播放。 */
+        @Volatile
+        private var closedByUser: Boolean = false
+
         private var lastUpdateTime: Long = 0L
         private val sleepTimerHandler = Handler(Looper.getMainLooper())
         private var sleepTimerRunnable: Runnable? = null
@@ -622,6 +719,13 @@ class RadioForegroundService : Service() {
         fun stopNativePlayer() {
             try {
                 activeInstance?.stopNativePlayer()
+            } catch (_: Exception) {}
+        }
+
+        /** 切到 YouTube 模式：把耳機鍵還給系統，廣播再播放時會重新登記。 */
+        fun endMediaSession() {
+            try {
+                activeInstance?.mediaSession?.isActive = false
             } catch (_: Exception) {}
         }
 
@@ -680,6 +784,7 @@ class RadioForegroundService : Service() {
         fun onWebViewStartedPlayback(context: Context, stationName: String) {
             // Critical: Ensure native ExoPlayer is stopped immediately so it never plays simultaneously with WebView
             stopNativePlayer()
+            closedByUser = false
             currentStationName = stationName
             currentIsPlaying = true
             currentPlaybackState = stateForWebViewReport(true)
@@ -723,6 +828,8 @@ class RadioForegroundService : Service() {
             } catch (e: Exception) {
                 android.util.Log.w("RadioForegroundService", "Widget sync on notification info note: ${e.message}")
             }
+
+            if (isPlaying) closedByUser = false else if (closedByUser) return
 
             try {
                 val intent = Intent(context, RadioForegroundService::class.java).apply {

@@ -36,6 +36,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="com.bilingo.radio.widget.ACTION_TOGGLE_PLAY" />
                 <action android:name="com.bilingo.radio.widget.ACTION_PREV_STATION" />
                 <action android:name="com.bilingo.radio.widget.ACTION_NEXT_STATION" />

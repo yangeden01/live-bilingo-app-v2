@@ -236,6 +236,7 @@ class RadioForegroundService : Service() {
         RadioAppWidgetProvider.saveStreamUrl(applicationContext, currentStationName, currentStreamUrl)
         // App 還留在背景時，先讓 WebView 內的廣播、影片與字幕辨識停下，避免聲音重疊
         MainActivity.currentInstance?.pauseWebViewMediaForNativePlayback()
+        closedByUser = false
         nativeOwnsPlayback = true
         currentIsPlaying = true
         currentPlaybackState = RadioAppWidgetProvider.STATE_BUFFERING
@@ -318,6 +319,7 @@ class RadioForegroundService : Service() {
 
         when (action) {
             ACTION_STOP -> {
+                closedByUser = true
                 if (isAppAlive) {
                     if (mediaControlListener != null) {
                         mediaControlListener?.invoke(ACTION_STOP)
@@ -703,6 +705,10 @@ class RadioForegroundService : Service() {
         @Volatile
         var nativeOwnsPlayback: Boolean = false
 
+        /** 使用者（或定時）已關閉廣播：網頁遲到的「已暫停」回報不可以再把服務與通知叫回來，直到再次播放。 */
+        @Volatile
+        private var closedByUser: Boolean = false
+
         private var lastUpdateTime: Long = 0L
         private val sleepTimerHandler = Handler(Looper.getMainLooper())
         private var sleepTimerRunnable: Runnable? = null
@@ -778,6 +784,7 @@ class RadioForegroundService : Service() {
         fun onWebViewStartedPlayback(context: Context, stationName: String) {
             // Critical: Ensure native ExoPlayer is stopped immediately so it never plays simultaneously with WebView
             stopNativePlayer()
+            closedByUser = false
             currentStationName = stationName
             currentIsPlaying = true
             currentPlaybackState = stateForWebViewReport(true)
@@ -821,6 +828,8 @@ class RadioForegroundService : Service() {
             } catch (e: Exception) {
                 android.util.Log.w("RadioForegroundService", "Widget sync on notification info note: ${e.message}")
             }
+
+            if (isPlaying) closedByUser = false else if (closedByUser) return
 
             try {
                 val intent = Intent(context, RadioForegroundService::class.java).apply {

@@ -32,11 +32,28 @@ class RadioAppWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    // 系統重建小工具時有時只送這個通知、不送 APPWIDGET_UPDATE；不重畫的話按鈕會沒有反應
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: android.os.Bundle?
+    ) {
+        onUpdate(context, appWidgetManager, intArrayOf(appWidgetId))
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
 
         val action = intent.action ?: return
         when (action) {
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                // 更新 App 會結束播放，所以狀態改回已暫停，並重新接上按鈕
+                if (RadioForegroundService.currentIsPlaying) return
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val stationName = prefs.getString(KEY_STATION_NAME, "美西公共時事談話") ?: "美西公共時事談話"
+                updateWidget(context, stationName, false, prefs.getInt(KEY_SLEEP_MINUTES, 0), playbackState = STATE_PAUSED)
+            }
             ACTION_WIDGET_TOGGLE_PLAY -> {
                 val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 val currentPlaying = prefs.getBoolean(KEY_IS_PLAYING, false) ||

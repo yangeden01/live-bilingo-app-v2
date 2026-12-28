@@ -1,6 +1,6 @@
 # CLAUDE.md — Live Bilingo
 
-**動手修改前，先照 `AGENTS.md`「AI 協作規則」更新並查「施工中」的 `codex/...` 分支。**
+**動手修改前，先照 `AGENTS.md`「AI 協作規則」更新，並查「施工中」和「中途接手」的牌子。**
 
 @AGENTS.md
 

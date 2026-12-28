@@ -26,9 +26,9 @@
 
 - 同一時間只允許一個 AI 修改本專案；Codex 和 Claude Code 不可同時改同一個 App。
 - 開工前（Codex、Claude，電腦、雲端、手機都一樣）先 `git fetch`，再看目前分支與 `git status`。本機比 GitHub 舊就先更新（`git pull --ff-only`）；有其他人的未提交修改，停止並回報，不要覆蓋。
-- 開工前一定要查「施工中」（見下一節）。
+- 開工前一定要查「施工中」和「中途接手」的牌子（見下面兩節）。
 - Codex 使用自己的 `codex/...` 分支，不直接修改 `main` 或 `radio-selfuse`。
-- Codex 可以推送自己的 `codex/...` 分支，不用每次問（Eden 2026-12-28）。除此之外，未經 Eden 明確同意，不合併、不推送、不發版、不送審。
+- Codex 可以推送自己的 `codex/...` 分支，不用每次問（Eden 2026-12-28）；Claude 的工作分支見「中途接手」。除此之外，未經 Eden 明確同意，不合併、不推送、不發版、不送審。
 - Claude 照 SOP-002 可以直接提交和推送；合併 Codex 的分支、發版、送審仍要 Eden 同意。
 - Codex 不改 App 版本號（versionCode、versionName 等），發版時由 Claude 統一升。
 - Codex 完成後回報修改內容、測試結果與分支名稱，等待 Claude 檢查。Claude 檢查後，才決定是否合併。
@@ -42,4 +42,14 @@
 4. **Claude 合併前** 先 `git fetch`，比對兩邊有沒有改到同一個地方，再請 Eden 同意。用 `git merge --no-ff`，合併訊息照平常寫，不加 `[skip ci]`。
 5. **摘牌：** 合併並推送後，或 Eden 決定放棄後，刪掉 GitHub 上那個 `codex/...` 分支。還沒合併的分支，沒有 Eden 同意不可以刪。
 
-這個專案在 GitHub 上是公開的：`codex/...` 分支、提交訊息和檔案別人都看得到，不可寫入私人資料。
+### 中途接手（Claude 額度用完、換 Codex 接著做）
+
+1. **Claude 掛牌：** 不是一次就能改完推送的工作，一律在工作分支做，不在 `main` 或 `radio-selfuse` 做。開工先提交並推送，每做完一小段再推送一次，提交訊息寫 `[skip ci] claude: WIP <主題>｜下一步：<接著要做什麼>`。推送自己的工作分支不用每次問（Eden 2026-12-28）；推送失敗就告訴 Eden。做完或放棄時，最後一個提交寫 `[skip ci] claude: 完成 <主題>` 或 `[skip ci] claude: 放棄 <主題>` 並推送，牌子就摘下。
+2. **每個 AI 動手修改前也要查 Claude 的牌子：** `git fetch --prune origin "+refs/heads/*:refs/remotes/origin/*"`，再執行 `git log --remotes=origin --no-walk --decorate --oneline --grep="claude: WIP"`。有列出來就先不要改，告訴 Eden「Claude 有一個做到一半的修改（分支、下一步），要接手嗎？」。正在做同一件事的 Claude 可以繼續。
+3. **Eden 對 Codex 說「接手 Claude 的工作」時：** 先查第 2 點的牌子，再用 `git worktree list`、`git status`、`git log --branches --not --remotes --oneline` 找這台電腦上沒提交或沒推送的修改。列出找到什麼、打算接哪一個，不只一個就請 Eden 選。
+4. **接手方式：** 從 Claude 的分支另開 `codex/<主題>`，照「施工中」掛牌後接著做；不改、不刪 Claude 原本的分支。
+5. **有沒提交的修改：** 先列出檔案給 Eden 看，他同意後，才在原資料夾開 `codex/<主題>` 分支，把這些修改原樣存成一個提交再接著做。不覆蓋、不還原、不丟掉；金鑰、密碼和私人資料不可以提交。
+6. 接手後，本檔其他限制照舊：只由 Claude 做的項目不接，不合併、不發版、不送審。回報寫明從哪個提交接手、做了什麼、還剩什麼。
+7. **Claude 額度恢復後：** 先檢查 Codex 接手的部分，再繼續；不要從自己的舊分支接著改。
+
+這個專案在 GitHub 上是公開的：所有分支、提交訊息和檔案別人都看得到，不可寫入私人資料。

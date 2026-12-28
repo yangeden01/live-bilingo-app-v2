@@ -1,5 +1,9 @@
 # CLAUDE.md — Live Bilingo
 
+**動手修改前，先照 `AGENTS.md`「AI 協作規則」更新並查「施工中」的 `codex/...` 分支。**
+
+@AGENTS.md
+
 依 GitHub `yangeden01/live-bilingo-app-v2` 與 Play Console 驗證，日期 2026-11-02。`main` 為 `91456d4`，`radio-selfuse` 為 `e209ecc`。
 
 未驗證：本機未實際建置；`radio-selfuse` 只比對差異，未逐檔閱讀；GitHub Secrets 內容無法查看。
@@ -38,7 +42,7 @@
 |---|---|---|
 | 分支 | `main` | `radio-selfuse` |
 | applicationId | `com.bilingo.radio` | `com.bilingo.radio.internal` |
-| 版本 | 267 / 2.6.7 | 262 / 2.6.2 |
+| 版本 | 288 / 2.8.8 | 274 / 2.7.4 |
 | YouTube 模式 | 有 | 有，應與上架版相同 |
 | 廣播即時字幕與翻譯 | 無 | 有 |
 | 廣告 | AdMob 插頁等 | 無 |

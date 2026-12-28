@@ -1,5 +1,9 @@
 # CLAUDE.md — Live Bilingo
 
+**動手修改前，先照 `AGENTS.md`「AI 協作規則」更新並查「施工中」的 `codex/...` 分支。**
+
+@AGENTS.md
+
 > **目前現況與待做**：Notion 工程筆記 › App 現況 › [Live Bilingo 雙語影音英語學習](https://www.notion.so/42f0442df2d8815b8105ef9d36ecd779)（所有入口共用，負責顧問小架）。開工前先讀；完成會改變 App 狀態的工作（合併、發版、送審、審核結果、封測人數、AdMob 狀態）後，照「App 現況｜維護規則」更新該頁。程式與固定決定仍以本檔為準。
 
 依 GitHub `yangeden01/live-bilingo-app-v2` 與 Play Console 驗證，日期 2026-11-02；2026-11-21 更新 CI 與簽署（第一組安全修正）。`main` 為 `91456d4`，`radio-selfuse` 為 `e209ecc`。
@@ -40,7 +44,7 @@
 |---|---|---|
 | 分支 | `main` | `radio-selfuse` |
 | applicationId | `com.bilingo.radio` | `com.bilingo.radio.internal` |
-| 版本 | 287 / 2.8.7 | 266 / 2.6.6 |
+| 版本 | 288 / 2.8.8 | 274 / 2.7.4 |
 | YouTube 模式 | 有 | 有，應與上架版相同 |
 | 廣播即時字幕與翻譯 | 無 | 有 |
 | 廣告 | AdMob 插頁等 | 無 |

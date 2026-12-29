@@ -10,77 +10,8 @@ if (!fs.existsSync(outputDir)) {
 // 1. Google Play App Icon (512 x 512 px)
 // Complies with Google Play Store icon guidelines: NO text clutter, clean icon badge, 512x512 full bleed
 async function generateAppIcon() {
-  const svg = `
-  <svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-      <!-- Background Gradient -->
-      <linearGradient id="iconBg" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#0a0f1d"/>
-        <stop offset="50%" stop-color="#0f172a"/>
-        <stop offset="100%" stop-color="#0284c7"/>
-      </linearGradient>
-
-      <!-- Video Play Shield Gradient -->
-      <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#1e293b"/>
-        <stop offset="100%" stop-color="#0f172a"/>
-      </linearGradient>
-
-      <!-- Vibrant Cyan-Blue Gradient for Accents -->
-      <linearGradient id="cyanArc" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#38bdf8"/>
-        <stop offset="100%" stop-color="#0284c7"/>
-      </linearGradient>
-
-      <!-- Indigo-Purple Gradient for Subtitle Waves -->
-      <linearGradient id="indigoArc" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#818cf8"/>
-        <stop offset="100%" stop-color="#c084fc"/>
-      </linearGradient>
-
-      <!-- Play Button Red/Coral Gradient (YouTube Learning feel) -->
-      <linearGradient id="playGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#ff3b30"/>
-        <stop offset="100%" stop-color="#e11d48"/>
-      </linearGradient>
-
-      <filter id="iconGlow" x="-20%" y="-20%" width="140%" height="140%">
-        <feGaussianBlur stdDeviation="16" result="blur" />
-        <feComposite in="SourceGraphic" in2="blur" operator="over" />
-      </filter>
-    </defs>
-
-    <!-- Canvas Background -->
-    <rect width="512" height="512" rx="115" fill="url(#iconBg)"/>
-
-    <!-- Subtle Ambient Tech Circles -->
-    <circle cx="256" cy="256" r="215" fill="none" stroke="#38bdf8" stroke-width="1.5" opacity="0.12"/>
-    <circle cx="256" cy="256" r="165" fill="none" stroke="#818cf8" stroke-width="2" opacity="0.18"/>
-
-    <!-- Dual Language Orbit Rings (Representing Bilingual Sync) -->
-    <ellipse cx="256" cy="256" rx="195" ry="110" fill="none" stroke="url(#cyanArc)" stroke-width="16" opacity="0.75" transform="rotate(-28 256 256)"/>
-    <ellipse cx="256" cy="256" rx="195" ry="110" fill="none" stroke="url(#indigoArc)" stroke-width="12" opacity="0.65" transform="rotate(32 256 256)"/>
-
-    <!-- Center Premium Shield / Card -->
-    <rect x="116" y="116" width="280" height="280" rx="64" fill="url(#shieldGrad)" stroke="#38bdf8" stroke-width="4" filter="url(#iconGlow)"/>
-
-    <!-- Dual Bilingual Subtitle Bars (English & Chinese) -->
-    <!-- Top Bar: Primary Language Subtitle Line -->
-    <rect x="156" y="156" width="200" height="22" rx="11" fill="#38bdf8"/>
-    <!-- Bottom Bar: Secondary Translation Subtitle Line -->
-    <rect x="156" y="190" width="135" height="16" rx="8" fill="#818cf8" opacity="0.9"/>
-
-    <!-- Center Play Triangle (Vibrant Learning Focus) -->
-    <g transform="translate(256, 285)">
-      <circle cx="0" cy="0" r="54" fill="url(#playGrad)" filter="url(#iconGlow)"/>
-      <polygon points="-12,-22 20,0 -12,22" fill="#ffffff"/>
-    </g>
-
-    <!-- Bottom Sparkle Badge -->
-    <circle cx="345" cy="345" r="14" fill="#38bdf8" filter="url(#iconGlow)"/>
-    <circle cx="345" cy="345" r="7" fill="#ffffff"/>
-  </svg>
-  `;
+  // Play 自己會切圓角，要給滿版方形
+  const svg = fs.readFileSync(path.join(process.cwd(), 'public', 'icon.svg'), 'utf8').replace(' rx="110"', '');
 
   const buf = await sharp(Buffer.from(svg)).resize(512, 512).png().toBuffer();
   fs.writeFileSync(path.join(outputDir, 'app-icon-512x512.png'), buf);
@@ -131,7 +62,7 @@ async function generateFeatureGraphic() {
       <text x="120" y="22" font-family="-apple-system, sans-serif" font-weight="700" font-size="12.5" fill="#38bdf8" text-anchor="middle" letter-spacing="2">YOUTUBE BILINGUAL ENGLISH</text>
 
       <!-- Main Title -->
-      <text x="0" y="90" font-family="-apple-system, sans-serif" font-weight="900" font-size="52" fill="#ffffff" letter-spacing="1">Live Bilingo</text>
+      <text x="0" y="90" font-family="-apple-system, sans-serif" font-weight="900" font-size="52" fill="#ffffff" letter-spacing="1">Bilingo Video</text>
       <text x="0" y="148" font-family="-apple-system, sans-serif" font-weight="900" font-size="42" fill="url(#txtGrad)" letter-spacing="1">YouTube 雙語影音英語學習</text>
 
       <text x="0" y="198" font-family="-apple-system, sans-serif" font-weight="500" font-size="18" fill="#94a3b8">每日熱門國際影音 ✕ 中英逐句同步雙語字幕 ✕ 點詞即查 ✕ 隨身生字卡</text>
@@ -281,7 +212,7 @@ async function generatePhoneScreenshots() {
         <g transform="translate(36, 90)">
           <!-- Top App Bar -->
           <circle cx="36" cy="36" r="24" fill="#0284c7"/>
-          <text x="76" y="44" font-family="sans-serif" font-weight="800" font-size="28" fill="#ffffff">Live Bilingo 雙語影音</text>
+          <text x="76" y="44" font-family="sans-serif" font-weight="800" font-size="28" fill="#ffffff">Bilingo Video</text>
           <rect x="630" y="16" width="140" height="42" rx="21" fill="#0284c7"/>
           <text x="700" y="43" font-family="sans-serif" font-weight="700" font-size="18" fill="#ffffff" text-anchor="middle">播放中</text>
 

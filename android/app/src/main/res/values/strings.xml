@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Bilingo 雙語 - for YouTube</string>
-    <string name="widget_name">Bilingo 雙語</string>
-    <string name="widget_description">Bilingo 雙語 - for YouTube 影音英語學習助手</string>
+    <string name="app_name">Bilingo Video</string>
+    <string name="widget_name">Bilingo Video</string>
+    <string name="widget_description">Bilingo Video：適用於 YouTube 影片的英語學習</string>
 </resources>

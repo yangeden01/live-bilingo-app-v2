@@ -34,7 +34,7 @@ def check_logcat():
         "React App successfully mounted",
         "onPageReady",
         "BilingoJS",
-        "Live Bilingo",
+        "Bilingo Video",
         "appassets.android.com/assets/index.html"
     ]
     matched_indicators = [k for k in success_indicators if k in content]

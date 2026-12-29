@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "short_name": "Bilingo 雙語",
-  "name": "Bilingo 雙語 - for YouTube",
-  "description": "Bilingo 雙語 - for YouTube 影音英語學習，即時中英雙語字幕與精選新聞影片",
+  "short_name": "Bilingo Video",
+  "name": "Bilingo Video",
+  "description": "Bilingo Video：適用於 YouTube 影片的英語學習，即時中英雙語字幕與精選新聞影片",
   "lang": "zh-TW",
   "dir": "ltr",
   "start_url": "/",
@@ -45,14 +45,14 @@
       "sizes": "1080x1920",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "Live Bilingo 雙語電台主畫面"
+      "label": "Bilingo Video 主畫面"
     },
     {
       "src": "/screenshot-wide.png",
       "sizes": "1920x1080",
       "type": "image/png",
       "form_factor": "wide",
-      "label": "Live Bilingo 雙語電台"
+      "label": "Bilingo Video"
     }
   ]
 }

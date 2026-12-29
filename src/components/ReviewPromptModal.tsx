@@ -53,7 +53,7 @@ export const ReviewPromptModal: React.FC = () => {
         </div>
 
         <h3 className="text-xl font-black text-white tracking-tight mb-2">
-          喜歡 Live Bilingo 嗎？
+          喜歡 Bilingo Video 嗎？
         </h3>
 
         <p className="text-xs text-stone-300 leading-relaxed mb-5 px-1">

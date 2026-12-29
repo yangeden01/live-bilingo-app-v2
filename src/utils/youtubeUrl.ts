@@ -85,3 +85,10 @@ export function extractYouTubeVideoId(input: string): string | null {
 
   return null;
 }
+
+/** 連結裡的開始秒數（t= 或 start=，例如 83、83s、1h2m3s）；沒有或看不懂就是 0，從頭播。 */
+export function extractYouTubeStartSeconds(input: string): number {
+  const value = input.match(/[?&#](?:t|start)=([0-9hms]+)/i)?.[1];
+  const m = value?.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/i);
+  return m ? Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0) : 0;
+}

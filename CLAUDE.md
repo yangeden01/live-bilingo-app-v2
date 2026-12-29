@@ -85,6 +85,7 @@ Android 原生外殼以 WebView 載入 React 前端，前端呼叫遠端 Node �
   - 在台灣測試同意視窗：`./gradlew assembleDebug -PumpDebugEea=true`（只在測試廣告的建置、已登記的測試裝置有效）。
 - **從「日月記得」進來直接全螢幕**：ACTION_SEND 帶 `com.bilingo.radio.extra.FULLSCREEN`＝true 才生效（`src/utils/sharedVideo.ts`、`MainActivity.coverUntilFullscreen`）。只對那一支有效，等同按下全螢幕鍵（轉直不會離開），離開後照原本規則；不可存成設定。沒有標記的進入方式（直接打開、YouTube 分享、App 內點影片）不得改變。檢查：`npx tsx scripts/verify-shared-video.ts`。
 - **從日月記得的商店連結新安裝**（`InstallSource.kt`，Play Install Referrer）：全新安裝、24 小時內、第一次打開時讀一次安裝來源，格式 `utm_source=solumemo&utm_medium=memo&yt=<影片 ID>` 才會全螢幕播那支；更新版本或其他來源不受影響。單元測試 `InstallSourceTest`；測試版可放 `files/test_referrer` 模擬（只在 debug 有效）。真正的安裝來源只能用從 Play 安裝的版本測。合併到 `main` 會連同 `public/privacy.html` 一起公開。
+- **相關 App 連結**（2026-12-29 Eden：用 App 帶 App）：隱私權政策旁，點了才展開，不把影片往下推（`YouTubeBilingualView.tsx` 的 `OWN_APPS`、`MainScreen.kt` 的 `openOwnApp`）。只放 Google Play 已公開的自家 App，裝了直接開、沒裝開商店頁；新增一個要同時加 manifest 的 `<queries>`，並更新 Notion「App 關聯表」。不做橫幅、不自動跳窗。
 - WebView 渲染程序崩潰時銷毀舊 WebView 並 `recreate()` Activity（舊做法對死掉的 WebView 再 `loadUrl` 會黑屏）。
 - 應用程式內更新下載完成後詢問是否重新啟動；選「稍後」就在 App 進入背景（且沒在播放廣播）時安裝。
 - 翻譯全部失敗時回傳空字串（畫面顯示未翻譯），不再回傳寫死的假中文或英文原文。

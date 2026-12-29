@@ -89,6 +89,7 @@ Android 原生外殼以 WebView 載入 React 前端，前端呼叫遠端 Node �
 - 應用程式內更新下載完成後詢問是否重新啟動；選「稍後」就在 App 進入背景（且沒在播放廣播）時安裝。
 - 翻譯全部失敗時回傳空字串（畫面顯示未翻譯），不再回傳寫死的假中文或英文原文。
 - 字幕卡片 `BilingualSubtitleCard` 用 `React.memo`；`YouTubeBilingualView` 以固定參照的回呼（`getCardCallbacks`，透過 ref 讀最新狀態）傳入，新增卡片回呼時要沿用這個模式，否則 memo 失效或讀到舊狀態。
+- **分享連結帶秒數**（`t=` 或 `start=`，`src/utils/youtubeUrl.ts` 的 `extractYouTubeStartSeconds`）：從那一秒開始播，沒帶就從頭。影片隨手記匯出選單的「用 Bilingo 學英文」靠這個接續播放。檢查：`npx tsx scripts/verify-start-time.ts`。
 - **返回鍵**：新增彈出視窗時，要在提前 return 之前呼叫 `useBackHandler(isOpen, onClose)`（`src/utils/backHandler.ts`），否則按返回鍵會直接離開 App。
 - **字典**：例句與音標只用來源真的有的（`src/utils/dictionaryLookup.ts`），查不到就留空，不可用固定句型或拼字代替。舊版存進生字本的假例句由 `src/utils/legacyExamples.ts` 隱藏。
 - **獎勵廣告**：要等廣告關閉才回報結果，等待上限不可短於廣告長度（2.8.3 用 60 秒，看完仍被判定失敗）。

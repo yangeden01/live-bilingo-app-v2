@@ -96,6 +96,13 @@ const OWN_APPS = [
   ['com.edenyang.engtools', '口袋工程師', '用螢幕量小東西，還有單位換算、計算機'],
 ];
 const canOpenOwnApps = typeof window !== 'undefined' && typeof (window as any).AndroidBridge?.openOwnApp === 'function';
+const canSendFeedback = typeof window !== 'undefined' && typeof (window as any).AndroidBridge?.openFeedback === 'function';
+// 大括號裡的由 MainScreen.kt 的 openFeedback 填；收件人也寫在那裡
+const FEEDBACK_TEXTS = [
+  'Bilingo Video {version} 意見回饋',
+  '請寫下你遇到的問題或建議：\n\n\n\n---\n以下資料方便查問題，不想提供可以刪掉。\nApp 版本：{version}\n手機：{phone}\nAndroid：{android}',
+  '找不到郵件 App，已複製信箱 {email}',
+];
 // 由 GitHub Pages 發布（來源 public/privacy.html），Play 商店也登記同一個網址，不可改路徑
 const PRIVACY_POLICY_URL = 'https://yangeden01.github.io/live-bilingo-app-v2/privacy.html';
 
@@ -1842,7 +1849,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
         </div>
 
         {/* 隱私權政策（Google Play 要求 App 內也要有連結；原生端會交給外部瀏覽器開啟）與廣告隱私設定 */}
-        <div className="flex items-center justify-center gap-6">
+        <div className="flex flex-wrap items-center justify-center gap-x-6">
           <a
             href={PRIVACY_POLICY_URL}
             target="_blank"
@@ -1868,6 +1875,19 @@ export const YouTubeBilingualView: React.FC<Props> = ({
               className="min-h-[40px] px-2 text-xs underline underline-offset-2 opacity-80"
             >
               {chineseVariant === 'simplified' ? convertChinese('相關 App 連結', 'simplified') : '相關 App 連結'}
+            </button>
+          )}
+          {canSendFeedback && (
+            <button
+              type="button"
+              onClick={() =>
+                (window as any).AndroidBridge.openFeedback(
+                  ...FEEDBACK_TEXTS.map((t) => (chineseVariant === 'simplified' ? convertChinese(t, 'simplified') : t))
+                )
+              }
+              className="min-h-[40px] px-2 text-xs underline underline-offset-2 opacity-80"
+            >
+              {chineseVariant === 'simplified' ? convertChinese('意見回饋', 'simplified') : '意見回饋'}
             </button>
           )}
         </div>

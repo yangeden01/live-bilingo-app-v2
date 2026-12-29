@@ -20,7 +20,7 @@ import { useReadingModeSnapDetent } from './hooks/useReadingModeSnapDetent';
 import { isStationUrlMatch } from './utils/stationHelper';
 import { useBackHandler } from './utils/backHandler';
 import { applyUiChineseVariant } from './utils/uiChineseVariant';
-import { Radio, Youtube, Tv, Code2, Smartphone, Cpu, CheckCircle2, Sparkles, Volume2, ShieldCheck, Download, ListMusic, BookOpen, RefreshCw, Copy, Play, Pause, Sun, Moon, Bell, Power, ArrowUp, ArrowDown, Repeat, ChevronDown, Check } from 'lucide-react';
+import { Radio, Tv, Code2, Smartphone, Cpu, CheckCircle2, Sparkles, Volume2, ShieldCheck, Download, ListMusic, BookOpen, RefreshCw, Copy, Play, Pause, Sun, Moon, Bell, Power, ArrowUp, ArrowDown, Repeat, ChevronDown, Check } from 'lucide-react';
 
 const DEFAULT_STATIONS: RadioStation[] = [
   {
@@ -1550,12 +1550,12 @@ export default function App() {
               <div className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg sm:rounded-xl flex items-center justify-center text-white shrink-0 shadow-md transition-transform group-hover:scale-105 ${
                 contentSource === 'radio'
                   ? 'bg-gradient-to-tr from-blue-600 to-indigo-500 shadow-blue-500/30'
-                  : 'bg-gradient-to-tr from-rose-600 to-red-500 shadow-rose-500/30'
+                  : ''
               }`}>
                 {contentSource === 'radio' ? (
                   <Radio className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-pulse" />
                 ) : (
-                  <Youtube className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <img src="/icon.svg" alt="" className="w-full h-full" />
                 )}
               </div>
 
@@ -1633,8 +1633,8 @@ export default function App() {
                       ? effectiveTheme === 'paper'
                         ? 'bg-[#DFCFA8] border border-[#C8B282] font-bold shadow-xs'
                         : effectiveTheme === 'light'
-                        ? 'bg-rose-50 border border-rose-200 text-rose-900 font-bold shadow-xs'
-                        : 'bg-rose-600/20 border border-rose-500/40 text-rose-100 font-bold shadow-xs'
+                        ? 'bg-violet-50 border border-violet-200 text-violet-900 font-bold shadow-xs'
+                        : 'bg-violet-600/20 border border-violet-500/40 text-violet-100 font-bold shadow-xs'
                       : effectiveTheme === 'paper'
                       ? 'hover:bg-[#DFCFA8]/50 text-[#5C4830]'
                       : effectiveTheme === 'light'
@@ -1643,16 +1643,14 @@ export default function App() {
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-rose-600 to-red-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-rose-500/20">
-                      <Youtube className="w-4 h-4" />
-                    </div>
+                    <img src="/icon.svg" alt="" className="w-8 h-8 shrink-0" />
                     <div className="min-w-0">
                       <div className="text-xs sm:text-sm font-bold truncate">Bilingo Video</div>
                       <div className="text-[11px] opacity-70 truncate font-normal">YouTube 影音 • 時間軸雙語學習</div>
                     </div>
                   </div>
                   {contentSource === 'youtube' && (
-                    <div className="w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center shrink-0 ml-2 shadow-xs">
+                    <div className="w-5 h-5 rounded-full bg-violet-600 text-white flex items-center justify-center shrink-0 ml-2 shadow-xs">
                       <Check className="w-3.5 h-3.5 stroke-[3]" />
                     </div>
                   )}

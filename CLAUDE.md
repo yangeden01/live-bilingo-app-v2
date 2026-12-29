@@ -1,4 +1,4 @@
-# CLAUDE.md — Bilingo Video（原名 Live Bilingo，2026-12-29 改名；手機上和上架版同名，靠圖示分辨：自用版是廣播塔）
+# CLAUDE.md — Bilingo Video（原名 Live Bilingo，2026-12-29 改名；手機上和上架版同名，靠圖示分辨：自用版是藍紫廣播塔，上架版是藍紫 B 字）
 
 **動手修改前，先照 `AGENTS.md`「AI 協作規則」更新，並查「施工中」和「中途接手」的牌子。**
 
@@ -146,7 +146,7 @@ CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試
 - versionCode 寫死在 `android/app/build.gradle.kts`，CI 不會自動遞增。
 - 上架版（`main`）：Play 已使用到 267 以上，正式版版號以 `main` 的 CLAUDE.md 為準。
 - 自用版：262（2.6.2，第一組安全修正移植）。
-- 自用版：275（2.7.5，2026-12-29，改名 Bilingo Video、分享連結帶秒數；圖示仍是舊的紅色款）。
+- 自用版：275（2.7.5，2026-12-29，改名 Bilingo Video、分享連結帶秒數；圖示換成藍紫：桌面是廣播塔，App 內影片模式是 B 字）。
 
 ## 上架流程
 

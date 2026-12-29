@@ -69,6 +69,7 @@ Android 原生外殼以 WebView 載入 React 前端，前端呼叫遠端 Node �
 
 - 前端 `src/`：React 19、Vite 6、Tailwind 4。
 - 後端 `server.ts`、`server/`：Express + ws，整合 Gemini、Groq Whisper、Deepgram、YouTube 字幕與新聞探索。
+- **名稱與圖示**（2026-12-29 Eden）：YouTube 品牌規定不准 App 名稱含「YouTube」、不准圖示像 YouTube（紅色方塊加白色播放三角形）；說明文字可以寫「適用於 YouTube」。圖示正本 `public/icon.svg`（藍紫 B 加播放鍵），手機、網頁、商店都是同一張。
 - Android `android/`：Kotlin、Compose。`MainScreen.kt` 以 `WebViewAssetLoader` 載入前端（`https://appassets.android.com`，不可更改，否則已安裝使用者的 localStorage 會遺失；主畫面只允許這個網域，其他網址交給外部 App 開啟），另有原生 `youtube/`、`stt/`、`translation/`、前景服務與桌面小工具；`main` 另有 `ads/`。
 - `android/app/src/main/assets/` 是建置產物，不要手改。`npm run build` 最後由 `scripts/sync-android-assets.mjs` 從 `dist/` 複製**一份**（2026-11-21 起不再複製 `assets/www/`），並排除 `server.cjs`、sourcemap、商店宣傳圖、憑證等 App 用不到的檔案；APK 內網頁約 2.6 MB（原本 13 MB）。CI 只跑 `npm run build`，不另外 cp。
 - Play 商店宣傳圖與截圖放在 repo 根目錄 `store-assets/`，不放 `public/`（`public/` 的檔案會被打包進 APK）。
@@ -89,7 +90,6 @@ Android 原生外殼以 WebView 載入 React 前端，前端呼叫遠端 Node �
 - 應用程式內更新下載完成後詢問是否重新啟動；選「稍後」就在 App 進入背景（且沒在播放廣播）時安裝。
 - 翻譯全部失敗時回傳空字串（畫面顯示未翻譯），不再回傳寫死的假中文或英文原文。
 - 字幕卡片 `BilingualSubtitleCard` 用 `React.memo`；`YouTubeBilingualView` 以固定參照的回呼（`getCardCallbacks`，透過 ref 讀最新狀態）傳入，新增卡片回呼時要沿用這個模式，否則 memo 失效或讀到舊狀態。
-- **名稱與圖示**（2026-12-29 Eden）：YouTube 品牌規定不准 App 名稱含「YouTube」、不准圖示像 YouTube（紅色方塊加白色播放三角形）；說明文字可以寫「適用於 YouTube」。圖示正本 `public/icon.svg`（藍紫 B 加播放鍵），手機、網頁、商店都是同一張。
 - **返回鍵**：新增彈出視窗時，要在提前 return 之前呼叫 `useBackHandler(isOpen, onClose)`（`src/utils/backHandler.ts`），否則按返回鍵會直接離開 App。
 - **字典**：例句與音標只用來源真的有的（`src/utils/dictionaryLookup.ts`），查不到就留空，不可用固定句型或拼字代替。舊版存進生字本的假例句由 `src/utils/legacyExamples.ts` 隱藏。
 - **獎勵廣告**：要等廣告關閉才回報結果，等待上限不可短於廣告長度（2.8.3 用 60 秒，看完仍被判定失敗）。

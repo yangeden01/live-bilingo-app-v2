@@ -62,7 +62,7 @@ async function generateFeatureGraphic() {
       <text x="120" y="22" font-family="-apple-system, sans-serif" font-weight="700" font-size="12.5" fill="#38bdf8" text-anchor="middle" letter-spacing="2">YOUTUBE BILINGUAL ENGLISH</text>
 
       <!-- Main Title -->
-      <text x="0" y="90" font-family="-apple-system, sans-serif" font-weight="900" font-size="52" fill="#ffffff" letter-spacing="1">Live Bilingo</text>
+      <text x="0" y="90" font-family="-apple-system, sans-serif" font-weight="900" font-size="52" fill="#ffffff" letter-spacing="1">Bilingo Video</text>
       <text x="0" y="148" font-family="-apple-system, sans-serif" font-weight="900" font-size="42" fill="url(#txtGrad)" letter-spacing="1">YouTube 雙語影音英語學習</text>
 
       <text x="0" y="198" font-family="-apple-system, sans-serif" font-weight="500" font-size="18" fill="#94a3b8">每日熱門國際影音 ✕ 中英逐句同步雙語字幕 ✕ 點詞即查 ✕ 隨身生字卡</text>
@@ -212,7 +212,7 @@ async function generatePhoneScreenshots() {
         <g transform="translate(36, 90)">
           <!-- Top App Bar -->
           <circle cx="36" cy="36" r="24" fill="#0284c7"/>
-          <text x="76" y="44" font-family="sans-serif" font-weight="800" font-size="28" fill="#ffffff">Live Bilingo 雙語影音</text>
+          <text x="76" y="44" font-family="sans-serif" font-weight="800" font-size="28" fill="#ffffff">Bilingo Video</text>
           <rect x="630" y="16" width="140" height="42" rx="21" fill="#0284c7"/>
           <text x="700" y="43" font-family="sans-serif" font-weight="700" font-size="18" fill="#ffffff" text-anchor="middle">播放中</text>
 

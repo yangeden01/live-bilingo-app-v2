@@ -478,7 +478,7 @@ class RadioForegroundService : Service() {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Live Bilingo 電台控制列",
+                "Bilingo Video 播放控制",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "提供下拉式選單與鎖定畫面之即時電台播放控制"

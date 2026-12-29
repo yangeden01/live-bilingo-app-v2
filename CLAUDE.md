@@ -1,4 +1,4 @@
-# CLAUDE.md — Live Bilingo
+# CLAUDE.md — Bilingo Video（原名 Live Bilingo，2026-12-29 改名；自用版名稱與圖示沒換）
 
 **動手修改前，先照 `AGENTS.md`「AI 協作規則」更新，並查「施工中」和「中途接手」的牌子。**
 
@@ -89,6 +89,7 @@ Android 原生外殼以 WebView 載入 React 前端，前端呼叫遠端 Node �
 - 應用程式內更新下載完成後詢問是否重新啟動；選「稍後」就在 App 進入背景（且沒在播放廣播）時安裝。
 - 翻譯全部失敗時回傳空字串（畫面顯示未翻譯），不再回傳寫死的假中文或英文原文。
 - 字幕卡片 `BilingualSubtitleCard` 用 `React.memo`；`YouTubeBilingualView` 以固定參照的回呼（`getCardCallbacks`，透過 ref 讀最新狀態）傳入，新增卡片回呼時要沿用這個模式，否則 memo 失效或讀到舊狀態。
+- **名稱與圖示**（2026-12-29 Eden）：YouTube 品牌規定不准 App 名稱含「YouTube」、不准圖示像 YouTube（紅色方塊加白色播放三角形）；說明文字可以寫「適用於 YouTube」。圖示正本 `public/icon.svg`（藍紫 B 加播放鍵），手機、網頁、商店都是同一張。
 - **返回鍵**：新增彈出視窗時，要在提前 return 之前呼叫 `useBackHandler(isOpen, onClose)`（`src/utils/backHandler.ts`），否則按返回鍵會直接離開 App。
 - **字典**：例句與音標只用來源真的有的（`src/utils/dictionaryLookup.ts`），查不到就留空，不可用固定句型或拼字代替。舊版存進生字本的假例句由 `src/utils/legacyExamples.ts` 隱藏。
 - **獎勵廣告**：要等廣告關閉才回報結果，等待上限不可短於廣告長度（2.8.3 用 60 秒，看完仍被判定失敗）。

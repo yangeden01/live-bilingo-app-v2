@@ -1,8 +1,8 @@
 <svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
-  <!-- 字母 B：上半藍＝英文字幕、下半黃＝中文字幕。不用紅色方塊加白色播放三角形，避免像 YouTube 圖示。 -->
+  <!-- 字母 B：上半藍＝英文字幕、下半紫＝中文字幕。不用紅色方塊加白色播放三角形，避免像 YouTube 圖示。 -->
   <rect width="512" height="512" rx="110" fill="#0f172a"/>
   <rect x="122" y="112" width="62" height="288" rx="31" fill="#f8fafc"/>
   <path d="M216 112H304a66 66 0 0 1 0 132H216Z" fill="#38bdf8"/>
-  <path d="M216 268H324a66 66 0 0 1 0 132H216Z" fill="#fbbf24"/>
+  <path d="M216 268H324a66 66 0 0 1 0 132H216Z" fill="#a78bfa"/>
   <path d="M256 146L318 178L256 210Z" fill="#0f172a" stroke="#0f172a" stroke-width="10" stroke-linejoin="round"/>
 </svg>

@@ -20,7 +20,7 @@
             android:fillColor="#38BDF8"
             android:pathData="M216,112H304a66,66 0 0 1 0,132H216Z"/>
         <path
-            android:fillColor="#FBBF24"
+            android:fillColor="#A78BFA"
             android:pathData="M216,268H324a66,66 0 0 1 0,132H216Z"/>
         <path
             android:fillColor="#0F172A"

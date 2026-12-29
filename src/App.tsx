@@ -1,4 +1,4 @@
-// Live Bilingo App - YouTube Bilingual Video Learning Platform
+// Bilingo Video App - YouTube Bilingual Video Learning Platform
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ReadingMode, ChineseVariant, SubtitleFontSize, APP_VERSION } from './types';
@@ -429,7 +429,7 @@ export default function App() {
           >
             <div className="relative flex flex-col items-center">
               <img src="/icon.svg" alt="" className="w-20 h-20 mb-6" />
-              <h1 className="text-2xl font-black tracking-tight text-white mb-2">Live Bilingo</h1>
+              <h1 className="text-2xl font-black tracking-tight text-white mb-2">Bilingo Video</h1>
               <p className="text-xs font-semibold text-rose-300 tracking-wider uppercase mb-8">
                 YouTube 雙語影音英語學習
               </p>
@@ -518,7 +518,7 @@ export default function App() {
               <img src="/icon.svg" alt="" className="w-7 h-7 sm:w-7.5 sm:h-7.5 shrink-0" />
               <div className="flex flex-col min-w-0">
                 <span className="font-black text-xs sm:text-sm tracking-tight truncate">
-                  Bilingo 雙語
+                  Bilingo Video
                 </span>
                 <span className="text-[10px] opacity-70 font-medium truncate hidden sm:inline">
                   YouTube 影音雙語學習
@@ -657,7 +657,7 @@ export default function App() {
                 <div className="p-2 bg-emerald-500/10 text-emerald-400 rounded-xl">
                   <Download className="w-5 h-5" />
                 </div>
-                <h3 className="font-bold text-base sm:text-lg text-white">安裝 Live Bilingo 到手機桌面</h3>
+                <h3 className="font-bold text-base sm:text-lg text-white">安裝 Bilingo Video 到手機桌面</h3>
               </div>
               <button
                 onClick={() => setShowInstallModal(false)}
@@ -759,13 +759,13 @@ export default function App() {
               </div>
               <div>
                 <h3 className="font-bold text-base text-white">確認退出應用程式？</h3>
-                <p className="text-[11px] text-slate-400">Live Bilingo YouTube 雙語學習</p>
+                <p className="text-[11px] text-slate-400">Bilingo Video 雙語字幕學英文</p>
               </div>
             </div>
 
             <div className="space-y-2 text-xs text-slate-300 leading-relaxed">
               <p className="text-slate-200 text-xs">
-                確定要關閉並退出 <b>Live Bilingo</b> 嗎？
+                確定要關閉並退出 <b>Bilingo Video</b> 嗎？
               </p>
               <div className="p-3 bg-slate-800/80 border border-slate-700/80 rounded-xl space-y-1.5 text-[11px]">
                 <div className="flex items-center gap-2 text-emerald-400 font-medium">

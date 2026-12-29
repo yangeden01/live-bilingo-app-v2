@@ -6,7 +6,7 @@
     android:viewportHeight="108">
     <!-- Radio Antenna Tower Circle Node -->
     <path
-        android:fillColor="#F59E0B"
+        android:fillColor="#A78BFA"
         android:pathData="M54,50m-7,0a7,7 0 1,1 14,0a7,7 0 1,1 -14,0"/>
     <!-- Outer Radio Waves Left/Right Cyan -->
     <path
@@ -14,9 +14,9 @@
         android:strokeWidth="4.5"
         android:strokeLineCap="round"
         android:pathData="M35,37 C27,45 27,55 35,63 M73,37 C81,45 81,55 73,63"/>
-    <!-- Far Outer Radio Waves Left/Right Amber -->
+    <!-- Far Outer Radio Waves Left/Right Violet -->
     <path
-        android:strokeColor="#F59E0B"
+        android:strokeColor="#A78BFA"
         android:strokeWidth="4.5"
         android:strokeLineCap="round"
         android:pathData="M25,29 C13,41 13,59 25,71 M83,29 C95,41 95,59 83,71"/>

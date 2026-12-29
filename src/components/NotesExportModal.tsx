@@ -46,7 +46,7 @@ export const NotesExportModal: React.FC<NotesExportModalProps> = ({
 
   const generateFullText = () => {
     const lines = [
-      `# ${videoTitle || 'Live Bilingo 雙語影音學習筆記'}`,
+      `# ${videoTitle || 'Bilingo Video 雙語學習筆記'}`,
       `# 影片連結: ${videoUrl || 'https://www.youtube.com/watch?v=' + videoId}`,
       `# 匯出時間: ${new Date().toLocaleString()}`,
       `# 總雙語句子數: ${subtitles.length}`,
@@ -88,7 +88,7 @@ export const NotesExportModal: React.FC<NotesExportModalProps> = ({
   };
 
   const handleShare = async () => {
-    const title = videoTitle || 'Live Bilingo 雙語學習筆記';
+    const title = videoTitle || 'Bilingo Video 雙語學習筆記';
     const androidBridge = (window as unknown as { AndroidBridge?: { shareText?: (t: string, txt: string) => void } }).AndroidBridge;
 
     if (androidBridge && typeof androidBridge.shareText === 'function') {

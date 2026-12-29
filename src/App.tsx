@@ -1416,7 +1416,7 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-2 mb-1">
-              <h1 className="text-xl font-bold tracking-tight text-white">Live Bilingo 雙語電台</h1>
+              <h1 className="text-xl font-bold tracking-tight text-white">Bilingo Video</h1>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-400/30">
                 {APP_VERSION}
               </span>
@@ -1537,7 +1537,7 @@ export default function App() {
               onClick={() => setIsModeDropdownOpen((prev) => !prev)}
               aria-expanded={isModeDropdownOpen}
               aria-haspopup="listbox"
-              title="點擊切換 Live Bilingo Audio / Live Bilingo Video 模式"
+              title="點擊切換 Bilingo Audio / Bilingo Video 模式"
               className={`group flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl border transition-all active:scale-98 cursor-pointer shadow-sm min-w-0 select-none ${
                 effectiveTheme === 'paper'
                   ? 'bg-[#EADDC2]/90 hover:bg-[#DFCFA8] border-[#C8B282] text-[#2C1D0F]'
@@ -1562,7 +1562,7 @@ export default function App() {
               {/* Title and Dropdown Arrow */}
               <div className="flex items-center gap-1 min-w-0">
                 <span className="font-black text-xs sm:text-sm tracking-tight truncate">
-                  {contentSource === 'radio' ? 'Live Bilingo Audio' : 'Live Bilingo Video'}
+                  {contentSource === 'radio' ? 'Bilingo Audio' : 'Bilingo Video'}
                 </span>
                 <ChevronDown className={`w-3.5 h-3.5 opacity-60 shrink-0 transition-transform duration-200 ${isModeDropdownOpen ? 'rotate-180 opacity-100 text-blue-400' : 'group-hover:opacity-100'}`} />
               </div>
@@ -1584,7 +1584,7 @@ export default function App() {
                   <span className="text-[9px] font-mono opacity-60">MODE SWITCH</span>
                 </div>
 
-                {/* Option 1: Live Bilingo Audio */}
+                {/* Option 1: Bilingo Audio */}
                 <button
                   type="button"
                   onClick={() => {
@@ -1610,7 +1610,7 @@ export default function App() {
                       <Radio className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-bold truncate">Live Bilingo Audio</div>
+                      <div className="text-xs sm:text-sm font-bold truncate">Bilingo Audio</div>
                       <div className="text-[11px] opacity-70 truncate font-normal">24/7 原音廣播 • AI 即時雙語字幕</div>
                     </div>
                   </div>
@@ -1621,7 +1621,7 @@ export default function App() {
                   )}
                 </button>
 
-                {/* Option 2: Live Bilingo Video */}
+                {/* Option 2: Bilingo Video */}
                 <button
                   type="button"
                   onClick={() => {
@@ -1647,7 +1647,7 @@ export default function App() {
                       <Youtube className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-bold truncate">Live Bilingo Video</div>
+                      <div className="text-xs sm:text-sm font-bold truncate">Bilingo Video</div>
                       <div className="text-[11px] opacity-70 truncate font-normal">YouTube 影音 • 時間軸雙語學習</div>
                     </div>
                   </div>
@@ -2204,13 +2204,13 @@ export default function App() {
               </div>
               <div>
                 <h3 className="font-bold text-base text-white">確認退出應用程式？</h3>
-                <p className="text-[11px] text-slate-400">Live Bilingo 雙語電台</p>
+                <p className="text-[11px] text-slate-400">Bilingo Video</p>
               </div>
             </div>
 
             <div className="space-y-2 text-xs text-slate-300 leading-relaxed">
               <p className="text-slate-200 text-xs">
-                確定要關閉並退出 <b>Live Bilingo 雙語電台</b> 嗎？
+                確定要關閉並退出 <b>Bilingo Video</b> 嗎？
               </p>
               <div className="p-3 bg-slate-800/80 border border-slate-700/80 rounded-xl space-y-1.5 text-[11px]">
                 <div className="flex items-center gap-2 text-emerald-400 font-medium">

@@ -550,7 +550,7 @@ export function useRadioAudio({
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: activeStation.name,
-          artist: 'Live Bilingo 雙語即時電台',
+          artist: 'Bilingo Video 廣播',
           album: '即時英語廣播 & AI雙語字幕',
           artwork: [
             { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },

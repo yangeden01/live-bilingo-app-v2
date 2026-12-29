@@ -1,4 +1,4 @@
-# CLAUDE.md — Live Bilingo
+# CLAUDE.md — Bilingo Video（原名 Live Bilingo，2026-12-29 改名；手機上和上架版同名，靠圖示分辨：自用版是廣播塔）
 
 **動手修改前，先照 `AGENTS.md`「AI 協作規則」更新，並查「施工中」和「中途接手」的牌子。**
 
@@ -69,6 +69,7 @@ Android 原生外殼以 WebView 載入 React 前端，前端呼叫遠端 Node �
 - Android `android/`：Kotlin、Compose。`MainScreen.kt` 以 `WebViewAssetLoader` 載入前端，另有原生 `youtube/`、`stt/`、`translation/`、前景服務與桌面小工具；`main` 另有 `ads/`。
 - `android/app/src/main/assets/` 與 `assets/www/` 是建置產物，不要手改。
 - AGP 8.5.0、Kotlin 2.0.0、Gradle 8.7、JDK 17、compileSdk/targetSdk 36、minSdk 24。
+- **分享連結帶秒數**（`t=` 或 `start=`，`src/utils/youtubeUrl.ts` 的 `extractYouTubeStartSeconds`）：從那一秒開始播，沒帶就從頭。影片隨手記匯出選單的「用 Bilingo 學英文」靠這個接續播放。檢查：`npx tsx scripts/verify-start-time.ts`。
 - WebView 黑屏問題見 `docs/WEBVIEW_BLACKSCREEN_AND_API_ROOTCAUSE.md`。
 - WebView 主畫面只允許 `https://appassets.android.com`（不可更改，否則已安裝使用者的 localStorage 會遺失），其他網址交給外部 App 開啟；`allowFileAccess`／`allowContentAccess` 關閉。自用版 `mixedContentMode` 維持 ALWAYS_ALLOW（有 http 電台串流），上架版為 COMPATIBILITY_MODE。
 
@@ -145,6 +146,7 @@ CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試
 - versionCode 寫死在 `android/app/build.gradle.kts`，CI 不會自動遞增。
 - 上架版（`main`）：Play 已使用到 267 以上，正式版版號以 `main` 的 CLAUDE.md 為準。
 - 自用版：262（2.6.2，第一組安全修正移植）。
+- 自用版程式碼仍寫 274（2.7.4），但「改名 Bilingo Video」和「分享連結帶秒數」（2026-12-29 併入）不在已公開的 274 APK 裡，下次出 APK 前要先升 275。
 
 ## 上架流程
 

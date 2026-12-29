@@ -65,6 +65,7 @@ def check_logcat():
         "onPageReady",
         "BilingoJS",
         "Live Bilingo",
+        "Bilingo Video",
         "appassets.android.com/assets/index.html",
         "Displayed com.bilingo.radio",
         "Displayed com.bilingo.radio.internal"

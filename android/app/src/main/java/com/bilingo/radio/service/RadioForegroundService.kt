@@ -89,7 +89,7 @@ class RadioForegroundService : Service() {
             session.setMetadata(
                 MediaMetadataCompat.Builder()
                     .putString(MediaMetadataCompat.METADATA_KEY_TITLE, stationName)
-                    .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "Live Bilingo 廣播")
+                    .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "Bilingo Video 廣播")
                     // 直播沒有長度，系統不會顯示可拖曳的進度條
                     .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, -1L)
                     .build()
@@ -572,7 +572,7 @@ class RadioForegroundService : Service() {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Live Bilingo 電台控制列",
+                "Bilingo Video 電台控制列",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "提供下拉式選單與鎖定畫面之即時電台播放控制"

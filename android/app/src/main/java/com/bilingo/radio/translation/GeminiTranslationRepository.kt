@@ -281,7 +281,7 @@ class GeminiTranslationRepository(
 
     private fun fallbackTranslate(text: String): String {
         return when {
-            text.contains("welcome", ignoreCase = true) -> "歡迎收聽 Live Bilingo 雙語新聞電台。"
+            text.contains("welcome", ignoreCase = true) -> "歡迎收聽 Bilingo Video 雙語新聞電台。"
             text.contains("news", ignoreCase = true) -> "以下為公共英語廣播即時焦點新聞報導。"
             text.contains("weather", ignoreCase = true) -> "今日各地天氣晴朗，局部沿海地區伴有晨霧。"
             text.contains("president", ignoreCase = true) -> "總統府與各界代表就最新公共政策發表聲明。"

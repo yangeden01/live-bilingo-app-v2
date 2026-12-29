@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { YouTubeBilingualPlayer, YouTubePlayerRef } from './YouTubeBilingualPlayer';
 import { BilingualSubtitleCard } from './BilingualSubtitleCard';
 import { useYouTubeSubtitles } from '../hooks/useYouTubeSubtitles';
-import { extractYouTubeVideoId } from '../utils/youtubeUrl';
+import { extractYouTubeStartSeconds, extractYouTubeVideoId } from '../utils/youtubeUrl';
 import { YouTubeSubtitleItem, SubtitleItem, ReadingMode, ChineseVariant, SubtitleFontSize, YouTubeNewsVideo, YouTubeSavedUrl } from '../types';
 import { getPersistentItem, setPersistentItem } from '../utils/persistentStorage';
 import { vibrateDetentTick } from '../utils/haptics';
@@ -558,7 +558,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
   }, []);
 
   // Unified loader when a video is selected (via news modal, saved urls, history, or input)
-  const startLoadingVideoWithAutoPlay = useCallback((targetVid: string, targetUrl: string, targetTitle?: string) => {
+  const startLoadingVideoWithAutoPlay = useCallback((targetVid: string, targetUrl: string, targetTitle?: string, startAt = 0) => {
     // If switching from an existing video to a different one, check interstitial ad frequency cap
     if (activeVideoId && activeVideoId !== targetVid) {
           }
@@ -601,7 +601,9 @@ export const YouTubeBilingualView: React.FC<Props> = ({
 
     if (activeVideoId === targetVid) {
       try {
-        playerRef.current?.seekTo(0);
+        // 正在重複播放某一句時會被拉回那一句，帶秒數進來就先取消
+        if (startAt > 0) setRepeatSegmentId(null);
+        playerRef.current?.seekTo(startAt);
         startPlayback();
         handleLoopReplayRef.current();
       } catch (_) {}
@@ -610,6 +612,8 @@ export const YouTubeBilingualView: React.FC<Props> = ({
       setPersistentItem(`youtube_progress_${targetVid}`, '0');
       lastSavedTimeRef.current = 0;
       setCurrentTimeSeconds(0);
+      // 和影片編號同一次更新，播放器建立時才拿得到；之後的歸零不影響這一支
+      setInitialTimeSeconds(startAt);
       setActiveVideoId(targetVid);
       startPlayback();
       setTimeout(startPlayback, 200);
@@ -649,7 +653,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
       }
       // 自用版：若目前在廣播模式，通知 App 切到 YouTube 模式（會暫停廣播）
       window.dispatchEvent(new CustomEvent('youtube-shared-url-received'));
-      startLoadingVideoRef.current(vid, `https://www.youtube.com/watch?v=${vid}`, sharedTitle);
+      startLoadingVideoRef.current(vid, `https://www.youtube.com/watch?v=${vid}`, sharedTitle, extractYouTubeStartSeconds(sharedUrl));
     };
 
     // 延後一拍，確保 App 的模式切換監聽已掛上（冷啟動時子元件 effect 先執行）

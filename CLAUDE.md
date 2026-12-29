@@ -69,6 +69,7 @@ Android 原生外殼以 WebView 載入 React 前端，前端呼叫遠端 Node �
 - Android `android/`：Kotlin、Compose。`MainScreen.kt` 以 `WebViewAssetLoader` 載入前端，另有原生 `youtube/`、`stt/`、`translation/`、前景服務與桌面小工具；`main` 另有 `ads/`。
 - `android/app/src/main/assets/` 與 `assets/www/` 是建置產物，不要手改。
 - AGP 8.5.0、Kotlin 2.0.0、Gradle 8.7、JDK 17、compileSdk/targetSdk 36、minSdk 24。
+- **分享連結帶秒數**（`t=` 或 `start=`，`src/utils/youtubeUrl.ts` 的 `extractYouTubeStartSeconds`）：從那一秒開始播，沒帶就從頭。影片隨手記匯出選單的「用 Bilingo 學英文」靠這個接續播放。檢查：`npx tsx scripts/verify-start-time.ts`。
 - WebView 黑屏問題見 `docs/WEBVIEW_BLACKSCREEN_AND_API_ROOTCAUSE.md`。
 - WebView 主畫面只允許 `https://appassets.android.com`（不可更改，否則已安裝使用者的 localStorage 會遺失），其他網址交給外部 App 開啟；`allowFileAccess`／`allowContentAccess` 關閉。自用版 `mixedContentMode` 維持 ALWAYS_ALLOW（有 http 電台串流），上架版為 COMPATIBILITY_MODE。
 

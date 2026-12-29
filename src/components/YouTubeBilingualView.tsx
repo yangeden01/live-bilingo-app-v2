@@ -89,7 +89,6 @@ export interface YouTubeHistoryItem {
   timestamp: number;
 }
 
-// 由 GitHub Pages 發布（來源 public/privacy.html），Play 商店也登記同一個網址，不可改路徑
 // 其他自家 App，只放 Google Play 上已公開的；套件名稱也要寫在 AndroidManifest 的 queries 和 MainScreen.kt 的 openOwnApp
 const OWN_APPS = [
   ['com.edenyang.videojot', '影片隨手記', '邊看影片邊做筆記，點一下回到那一秒'],
@@ -97,6 +96,7 @@ const OWN_APPS = [
   ['com.edenyang.engtools', '口袋工程師', '用螢幕量小東西，還有單位換算、計算機'],
 ];
 const canOpenOwnApps = typeof window !== 'undefined' && typeof (window as any).AndroidBridge?.openOwnApp === 'function';
+// 由 GitHub Pages 發布（來源 public/privacy.html），Play 商店也登記同一個網址，不可改路徑
 const PRIVACY_POLICY_URL = 'https://yangeden01.github.io/live-bilingo-app-v2/privacy.html';
 
 const YOUTUBE_HISTORY_STORAGE_KEY = 'youtube_url_history_list';
@@ -1867,7 +1867,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
               onClick={() => setShowOwnApps((v) => !v)}
               className="min-h-[40px] px-2 text-xs underline underline-offset-2 opacity-80"
             >
-              相關 App 連結
+              {chineseVariant === 'simplified' ? convertChinese('相關 App 連結', 'simplified') : '相關 App 連結'}
             </button>
           )}
         </div>
@@ -1882,7 +1882,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
                 className="block w-full text-left px-2 py-2.5 border-t border-current/15"
               >
                 <span className="block text-sm font-bold">{name}</span>
-                <span className="block text-xs opacity-80">{desc}</span>
+                <span className="block text-xs opacity-80">{chineseVariant === 'simplified' ? convertChinese(desc, 'simplified') : desc}</span>
               </button>
             ))}
           </div>

@@ -13,6 +13,13 @@
          無法安裝，Play Console 會擋下送審。標為選用：畫面仍鎖直向，但這些裝置也能安裝。 -->
     <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
 
+    <!-- 「相關 App 連結」：沒列在這裡，裝了也查不到 -->
+    <queries>
+        <package android:name="com.edenyang.videojot" />
+        <package android:name="com.screenmegaphone.ledbanner" />
+        <package android:name="com.edenyang.engtools" />
+    </queries>
+
     <application
         android:name=".LiveBilingoApp"
         android:allowBackup="true"

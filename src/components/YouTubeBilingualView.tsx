@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { YouTubeBilingualPlayer, YouTubePlayerRef } from './YouTubeBilingualPlayer';
 import { BilingualSubtitleCard } from './BilingualSubtitleCard';
 import { useYouTubeSubtitles } from '../hooks/useYouTubeSubtitles';
-import { extractYouTubeVideoId } from '../utils/youtubeUrl';
+import { extractYouTubeStartSeconds, extractYouTubeVideoId } from '../utils/youtubeUrl';
 import { YouTubeSubtitleItem, SubtitleItem, ReadingMode, ChineseVariant, SubtitleFontSize, YouTubeNewsVideo, YouTubeSavedUrl } from '../types';
 import { getPersistentItem, setPersistentItem } from '../utils/persistentStorage';
 import { vibrateDetentTick } from '../utils/haptics';
@@ -89,6 +89,13 @@ export interface YouTubeHistoryItem {
   timestamp: number;
 }
 
+// 其他自家 App，只放 Google Play 上已公開的；套件名稱也要寫在 AndroidManifest 的 queries 和 MainScreen.kt 的 openOwnApp
+const OWN_APPS = [
+  ['com.edenyang.videojot', '影片隨手記', '邊看影片邊做筆記，點一下回到那一秒'],
+  ['com.screenmegaphone.ledbanner', '螢幕大聲公', '把手機變成跑馬燈，應援、接機都能用'],
+  ['com.edenyang.engtools', '口袋工程師', '用螢幕量小東西，還有單位換算、計算機'],
+];
+const canOpenOwnApps = typeof window !== 'undefined' && typeof (window as any).AndroidBridge?.openOwnApp === 'function';
 // 由 GitHub Pages 發布（來源 public/privacy.html），Play 商店也登記同一個網址，不可改路徑
 const PRIVACY_POLICY_URL = 'https://yangeden01.github.io/live-bilingo-app-v2/privacy.html';
 
@@ -338,6 +345,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
   }, []);
 
   // 廣告隱私設定入口：原生端取得同意狀態後才知道要不要顯示
+  const [showOwnApps, setShowOwnApps] = useState(false);
   const [showAdPrivacyEntry, setShowAdPrivacyEntry] = useState<boolean>(() => AdManager.isPrivacyOptionsRequired());
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -669,7 +677,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
   }, []);
 
   // Unified loader when a video is selected (via news modal, saved urls, history, or input)
-  const startLoadingVideoWithAutoPlay = useCallback((targetVid: string, targetUrl: string, targetTitle?: string) => {
+  const startLoadingVideoWithAutoPlay = useCallback((targetVid: string, targetUrl: string, targetTitle?: string, startAt = 0) => {
     setUrlInput(targetUrl);
     setUrlInputError(null);
     setIsAutoPlayPending(true);
@@ -709,7 +717,9 @@ export const YouTubeBilingualView: React.FC<Props> = ({
 
     if (activeVideoId === targetVid) {
       try {
-        playerRef.current?.seekTo(0);
+        // 正在重複播放某一句時會被拉回那一句，帶秒數進來就先取消
+        if (startAt > 0) setRepeatSegmentId(null);
+        playerRef.current?.seekTo(startAt);
         startPlayback();
         handleLoopReplayRef.current();
       } catch (_) {}
@@ -718,6 +728,8 @@ export const YouTubeBilingualView: React.FC<Props> = ({
       setPersistentItem(`youtube_progress_${targetVid}`, '0');
       lastSavedTimeRef.current = 0;
       setCurrentTimeSeconds(0);
+      // 和影片編號同一次更新，播放器建立時才拿得到；之後的歸零不影響這一支
+      setInitialTimeSeconds(startAt);
       setActiveVideoId(targetVid);
       startPlayback();
       setTimeout(startPlayback, 200);
@@ -749,7 +761,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
         setUrlInputError('分享的網址不是有效的 YouTube 影片');
         return;
       }
-      startLoadingVideoRef.current(vid, `https://www.youtube.com/watch?v=${vid}`, sharedTitle);
+      startLoadingVideoRef.current(vid, `https://www.youtube.com/watch?v=${vid}`, sharedTitle, extractYouTubeStartSeconds(sharedUrl));
       // 上一支是日月記得帶進來的全螢幕，這一支不是（例如從 YouTube 分享）：回到原本的直式
       if (!fullscreen && memoVideoRef.current) playerRef.current?.exitFullscreen();
       setMemoVideo(fullscreen ? { id: vid } : null);
@@ -1848,7 +1860,33 @@ export const YouTubeBilingualView: React.FC<Props> = ({
               {chineseVariant === 'simplified' ? convertChinese('廣告隱私設定', 'simplified') : '廣告隱私設定'}
             </button>
           )}
+          {canOpenOwnApps && (
+            <button
+              type="button"
+              aria-expanded={showOwnApps}
+              onClick={() => setShowOwnApps((v) => !v)}
+              className="min-h-[40px] px-2 text-xs underline underline-offset-2 opacity-80"
+            >
+              {chineseVariant === 'simplified' ? convertChinese('相關 App 連結', 'simplified') : '相關 App 連結'}
+            </button>
+          )}
         </div>
+        {/* 點了才展開，平常不把影片往下推 */}
+        {showOwnApps && (
+          <div>
+            {OWN_APPS.map(([id, name, desc]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => (window as any).AndroidBridge.openOwnApp(id)}
+                className="block w-full text-left px-2 py-2.5 border-t border-current/15"
+              >
+                <span className="block text-sm font-bold">{name}</span>
+                <span className="block text-xs opacity-80">{chineseVariant === 'simplified' ? convertChinese(desc, 'simplified') : desc}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Bottom Utility Bar: Reading Mode, Chinese Variant, Subtitle Font Size & CEFR Difficulty Controls */}
         <ReadingModeAndFontToolbar

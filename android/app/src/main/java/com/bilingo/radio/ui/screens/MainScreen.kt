@@ -1028,6 +1028,24 @@ class WebAppInterface(
         }
     }
 
+    /** 「相關 App 連結」：打開 App，沒裝就開商店頁。只接受清單內的套件；referrer 不含使用者資料。 */
+    @JavascriptInterface
+    fun openOwnApp(id: String) {
+        if (id !in setOf("com.edenyang.videojot", "com.screenmegaphone.ledbanner", "com.edenyang.engtools")) return
+        val activity = context.findMainActivity() ?: MainActivity.currentInstance ?: return
+        val page = "details?id=$id&referrer=utm_source%3Dbilingo%26utm_medium%3Dsettings"
+        Handler(Looper.getMainLooper()).post {
+            listOfNotNull(
+                activity.packageManager.getLaunchIntentForPackage(id),
+                Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://$page")).setPackage("com.android.vending"),
+                Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/$page"))
+            ).any { way ->
+                runCatching { activity.startActivity(way) }
+                    .onFailure { android.util.Log.w("WebAppInterface", "openOwnApp $id: ${it.message}") }.isSuccess
+            }
+        }
+    }
+
     @JavascriptInterface
     fun openPlayStoreReview() {
         val activity = context.findMainActivity() ?: (context as? android.app.Activity) ?: MainActivity.currentInstance ?: return

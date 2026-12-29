@@ -1,4 +1,4 @@
-# CLAUDE.md — Live Bilingo
+# CLAUDE.md — Bilingo Video（原名 Live Bilingo，2026-12-29 改名；手機上和上架版同名，靠圖示分辨：自用版是廣播塔）
 
 **動手修改前，先照 `AGENTS.md`「AI 協作規則」更新，並查「施工中」和「中途接手」的牌子。**
 

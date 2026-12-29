@@ -690,7 +690,7 @@ export const Material3AndroidFrame: React.FC<Props> = ({
 
   // Export full transcript as text
   const getFormattedTranscript = () => {
-    const stationName = activeStation?.name || 'Live Bilingo';
+    const stationName = activeStation?.name || 'Bilingo Video';
     const header = `=== ${stationName} 雙語廣播逐字稿歷史紀錄 ===\n匯出時間：${new Date().toLocaleString('zh-TW')}\n總段落數：${filteredSubtitles.length}\n----------------------------------------\n\n`;
 
     const body = filteredSubtitles

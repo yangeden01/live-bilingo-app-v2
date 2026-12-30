@@ -465,6 +465,7 @@ export default function App() {
   useBackHandler(showInstallModal, () => setShowInstallModal(false));
   useBackHandler(showNotificationPrompt, handleDismissNotificationPrompt);
   useBackHandler(showExitModal, () => setShowExitModal(false));
+  useBackHandler(isModeDropdownOpen, () => setIsModeDropdownOpen(false));
   const [dictWord, setDictWord] = useState('');
 
   // Global Reading Mode State (Auto System + Ambient Light Sensor | Paper | Light | Dark)

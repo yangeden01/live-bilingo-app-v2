@@ -20,6 +20,7 @@ import { useReadingModeSnapDetent } from './hooks/useReadingModeSnapDetent';
 import { isStationUrlMatch } from './utils/stationHelper';
 import { useBackHandler } from './utils/backHandler';
 import { applyUiChineseVariant } from './utils/uiChineseVariant';
+import { convertChinese } from './utils/chineseConverter';
 import { Radio, Tv, Code2, Smartphone, Cpu, CheckCircle2, Sparkles, Volume2, ShieldCheck, Download, ListMusic, BookOpen, RefreshCw, Copy, Play, Pause, Sun, Moon, Bell, Power, ArrowUp, ArrowDown, Repeat, ChevronDown, Check } from 'lucide-react';
 
 const DEFAULT_STATIONS: RadioStation[] = [
@@ -71,6 +72,14 @@ const DEFAULT_STATIONS: RadioStation[] = [
     category: '全美商業財經與市場焦點 (US Finance Talk)',
     streamUrl: 'https://stream.revma.ihrhls.com/zc4732',
   },
+];
+
+const canSendFeedback = typeof window !== 'undefined' && typeof (window as any).AndroidBridge?.openFeedback === 'function';
+// 大括號裡的由 MainScreen.kt 的 openFeedback 填；收件人也寫在那裡
+const FEEDBACK_TEXTS = [
+  'Bilingo Video 自用版 {version} 意見回饋',
+  '請寫下你遇到的問題或建議：\n\n\n\n---\n以下資料方便查問題，不想提供可以刪掉。\nApp 版本：{version}\n手機：{phone}\nAndroid：{android}',
+  '找不到郵件 App，已複製信箱 {email}',
 ];
 
 export default function App() {
@@ -1656,6 +1665,21 @@ export default function App() {
                     </div>
                   )}
                 </button>
+
+                {canSendFeedback && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsModeDropdownOpen(false);
+                      (window as any).AndroidBridge.openFeedback(
+                        ...FEEDBACK_TEXTS.map((t) => (chineseVariant === 'simplified' ? convertChinese(t, 'simplified') : t))
+                      );
+                    }}
+                    className="w-full min-h-[40px] px-2.5 mt-1 text-left text-xs underline underline-offset-2 opacity-80 cursor-pointer"
+                  >
+                    意見回饋
+                  </button>
+                )}
               </div>
             )}
           </div>

@@ -53,6 +53,7 @@ import { NotesExportModal } from './NotesExportModal';
 import { VocabularyNotebookModal } from './VocabularyNotebookModal';
 import { AdManager } from '../utils/adManager';
 import { convertChinese } from '../utils/chineseConverter';
+import { useBackHandler } from '../utils/backHandler';
 import { splitSubtitleIntoCues, pickCueAt } from '../utils/subtitleCueSplitter';
 import { normalizeAllCapitalizedSpeech, formatSentenceCase } from '../utils/textSanitizer';
 
@@ -353,6 +354,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
 
   // 廣告隱私設定入口：原生端取得同意狀態後才知道要不要顯示
   const [showOwnApps, setShowOwnApps] = useState(false);
+  useBackHandler(showOwnApps, () => setShowOwnApps(false));
   const [showAdPrivacyEntry, setShowAdPrivacyEntry] = useState<boolean>(() => AdManager.isPrivacyOptionsRequired());
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {

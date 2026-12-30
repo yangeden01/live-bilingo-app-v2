@@ -42,7 +42,7 @@
 |---|---|---|
 | 分支 | `main` | `radio-selfuse` |
 | applicationId | `com.bilingo.radio` | `com.bilingo.radio.internal` |
-| 版本 | 288 / 2.8.8 | 275 / 2.7.5 |
+| 版本 | 288 / 2.8.8 | 276 / 2.7.6 |
 | YouTube 模式 | 有 | 有，應與上架版相同 |
 | 廣播即時字幕與翻譯 | 無 | 有 |
 | 廣告 | AdMob 插頁等 | 無 |
@@ -148,6 +148,7 @@ CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試
 - 上架版（`main`）：Play 已使用到 267 以上，正式版版號以 `main` 的 CLAUDE.md 為準。
 - 自用版：262（2.6.2，第一組安全修正移植）。
 - 自用版：275（2.7.5，2026-12-29，改名 Bilingo Video、分享連結帶秒數；圖示換成藍紫：桌面是廣播塔，App 內影片模式是 B 字）。
+- 自用版：276（2.7.6，2026-12-30，加意見回饋、隱私權政策信箱改成 harrelson.yang；模式選單開著時返回鍵只關選單）。
 
 ## 上架流程
 

@@ -481,6 +481,27 @@ class WebAppInterface(
         }
     }
 
+    /** 打開郵件 App 並填好內容，寄不寄由使用者決定；沒有郵件 App 就複製信箱。 */
+    @JavascriptInterface
+    fun openFeedback(subject: String, body: String, copied: String) {
+        val activity = context.findMainActivity() ?: MainActivity.currentInstance ?: return
+        val email = "harrelson.yang@gmail.com"
+        val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()
+        fun fill(text: String) = text
+            .replace("{version}", version)
+            .replace("{phone}", "${Build.MANUFACTURER} ${Build.MODEL}")
+            .replace("{android}", Build.VERSION.RELEASE)
+            .replace("{email}", email)
+        val mail = "mailto:$email?subject=${android.net.Uri.encode(fill(subject))}&body=${android.net.Uri.encode(fill(body))}"
+        Handler(Looper.getMainLooper()).post {
+            if (runCatching { activity.startActivity(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse(mail))) }.isFailure) {
+                activity.getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText(email, email))
+                android.widget.Toast.makeText(activity, fill(copied), android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     @JavascriptInterface
     fun logMessage(msg: String) {
         android.util.Log.d("BilingoJS", msg)

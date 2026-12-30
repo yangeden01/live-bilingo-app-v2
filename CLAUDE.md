@@ -42,7 +42,7 @@
 |---|---|---|
 | 分支 | `main` | `radio-selfuse` |
 | applicationId | `com.bilingo.radio` | `com.bilingo.radio.internal` |
-| 版本 | 288 / 2.8.8 | 275 / 2.7.5 |
+| 版本 | 288 / 2.8.8 | 276 / 2.7.6 |
 | YouTube 模式 | 有 | 有，應與上架版相同 |
 | 廣播即時字幕與翻譯 | 無 | 有 |
 | 廣告 | AdMob 插頁等 | 無 |
@@ -70,6 +70,7 @@ Android 原生外殼以 WebView 載入 React 前端，前端呼叫遠端 Node �
 - `android/app/src/main/assets/` 與 `assets/www/` 是建置產物，不要手改。
 - AGP 8.5.0、Kotlin 2.0.0、Gradle 8.7、JDK 17、compileSdk/targetSdk 36、minSdk 24。
 - **分享連結帶秒數**（`t=` 或 `start=`，`src/utils/youtubeUrl.ts` 的 `extractYouTubeStartSeconds`）：從那一秒開始播，沒帶就從頭。影片隨手記匯出選單的「用 Bilingo 學英文」靠這個接續播放。檢查：`npx tsx scripts/verify-start-time.ts`。
+- **意見回饋**：左上角模式選單最下面，開郵件 App 並填好版本與手機型號，沒有郵件 App 就複製信箱。收件人 `harrelson.yang@gmail.com`（Eden 2026-12-29：所有 App 都用這個）寫在 `MainScreen.kt` 的 `openFeedback`，文字在 `src/App.tsx`；`public/privacy.html` 的信箱要一致。
 - WebView 黑屏問題見 `docs/WEBVIEW_BLACKSCREEN_AND_API_ROOTCAUSE.md`。
 - WebView 主畫面只允許 `https://appassets.android.com`（不可更改，否則已安裝使用者的 localStorage 會遺失），其他網址交給外部 App 開啟；`allowFileAccess`／`allowContentAccess` 關閉。自用版 `mixedContentMode` 維持 ALWAYS_ALLOW（有 http 電台串流），上架版為 COMPATIBILITY_MODE。
 
@@ -147,6 +148,7 @@ CI：`.github/workflows/build-android.yml` 建置 AAB、APK，跑模擬器測試
 - 上架版（`main`）：Play 已使用到 267 以上，正式版版號以 `main` 的 CLAUDE.md 為準。
 - 自用版：262（2.6.2，第一組安全修正移植）。
 - 自用版：275（2.7.5，2026-12-29，改名 Bilingo Video、分享連結帶秒數；圖示換成藍紫：桌面是廣播塔，App 內影片模式是 B 字）。
+- 自用版：276（2.7.6，2026-12-30，加意見回饋、隱私權政策信箱改成 harrelson.yang；模式選單開著時返回鍵只關選單）。
 
 ## 上架流程
 

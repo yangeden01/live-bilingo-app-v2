@@ -29,7 +29,8 @@ export interface YouTubeSubtitlesState {
 
 export function useYouTubeSubtitles(
   videoId: string | null,
-  currentTimeSeconds: number
+  currentTimeSeconds: number,
+  englishOnly = false
 ): YouTubeSubtitlesState {
   const [subtitles, setSubtitles] = useState<YouTubeSubtitleItem[]>([]);
   const [activeSubtitleId, setActiveSubtitleId] = useState<string | null>(null);
@@ -59,7 +60,7 @@ export function useYouTubeSubtitles(
 
     // 1. Check local persistent cache first
     const cached = getCachedYouTubeData(targetVideoId);
-    if (cached && cached.subtitles && cached.subtitles.length > 0) {
+    if (cached && (!englishOnly || cached.captionSource === 'english-audio') && cached.subtitles && cached.subtitles.length > 0) {
       if (activeVideoIdRef.current !== targetVideoId) return;
       setSubtitles(cached.subtitles);
       setTitle(cached.title || 'YouTube Video');
@@ -131,6 +132,12 @@ export function useYouTubeSubtitles(
         const errCode: YouTubeErrorCode = data?.code || 'TRANSCRIPT_FETCH_FAILED';
         const errMsg = data?.message || '無法取得影片英文字幕 (No captions found)';
         setError({ code: errCode, message: errMsg });
+        setStatus('error');
+        return;
+      }
+
+      if (englishOnly && data.result.englishAudio !== true) {
+        setError({ code: 'CAPTIONS_NOT_AVAILABLE', message: '無法確認英文原音，輪播將跳過' });
         setStatus('error');
         return;
       }
@@ -340,7 +347,7 @@ export function useYouTubeSubtitles(
           videoTitle,
           videoDuration,
           allSubtitlesState,
-          'youtube-timedtext'
+          data.result.englishAudio === true ? 'english-audio' : 'youtube-timedtext'
         );
       }
     } catch (err: any) {
@@ -352,7 +359,7 @@ export function useYouTubeSubtitles(
       });
       setStatus('error');
     }
-  }, []);
+  }, [englishOnly]);
 
   // Trigger load when videoId changes
   useEffect(() => {

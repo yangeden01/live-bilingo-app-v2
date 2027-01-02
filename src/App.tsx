@@ -96,6 +96,17 @@ export default function App() {
     if (saved === 'live-video') return 'radio';
     return saved || 'radio';
   });
+  const [widgetTimerRequest, setWidgetTimerRequest] = useState(0);
+  useEffect(() => {
+    const consume = () => {
+      if (!(window as any).AndroidBridge?.consumeVideoTimerWidget?.()) return;
+      setActiveTab('app');
+      setWidgetTimerRequest(n => n + 1);
+    };
+    window.addEventListener('video-timer-widget', consume);
+    consume();
+    return () => window.removeEventListener('video-timer-widget', consume);
+  }, []);
   const [isModeDropdownOpen, setIsModeDropdownOpen] = useState(false);
   const modeDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -1190,6 +1201,7 @@ export default function App() {
     } else if (newMode === 'radio') {
       // Pause YouTube playback when switching to radio mode
       window.dispatchEvent(new CustomEvent('youtube-pause'));
+      (window as any).AndroidBridge?.setVideoSleep?.(0);
     }
     setContentSource(newMode);
     setPersistentItem('active_content_source', newMode);
@@ -1815,10 +1827,10 @@ export default function App() {
       </header>
 
       {/* Real-time Subtitle Reception Latency Diagnostic Panel */}
-      <SttLatencyDebugPanel
+      {contentSource === 'radio' && <SttLatencyDebugPanel
         sttConnected={sttConnected}
         activeStationName={activeStation?.name || ''}
-      />
+      />}
 
       {/* Main Container */}
       <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-4 pb-12 pb-[max(3rem,env(safe-area-inset-bottom))] space-y-6">
@@ -1872,6 +1884,7 @@ export default function App() {
 
             <div className={contentSource === 'youtube' ? 'contents' : 'hidden'}>
               <YouTubeBilingualView
+                widgetTimerRequest={widgetTimerRequest}
                 onOpenDictionary={handleOpenDictionary}
                 readingMode={readingMode}
                 onReadingModeChange={setReadingMode}

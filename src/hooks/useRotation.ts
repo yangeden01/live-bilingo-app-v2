@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Clip, loadRotation, pickClip } from '../utils/rotation';
+import { Clip, channelKey, loadRotation, pickClip } from '../utils/rotation';
 import { getPersistentItem, setPersistentItem } from '../utils/persistentStorage';
 
 const historyKey = 'yt_rotation_history';
@@ -13,6 +13,18 @@ function readHistory(): string[] {
 export function useRotation(active: boolean, videoId: string, select: (clip: Clip) => void, pause: () => void) {
   const [phase, setPhase] = useState<'off'|'fetch'|'check'|'start'|'play'|'wait'>('off');
   const pool = useRef<Clip[]>([]);
+  const [blocked, setBlocked] = useState<Record<string, string>>(() => {
+    try {
+      const value = JSON.parse(getPersistentItem('yt_rotation_blocked') || '{}');
+      if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+    } catch {}
+    return {};
+  });
+  const [currentClip, setCurrentClip] = useState<Clip | null>(null);
+  const remember = (channels: Record<string, string>) => {
+    setPersistentItem('yt_rotation_blocked', JSON.stringify(channels));
+    setBlocked(channels);
+  };
   const updated = useRef(0);
   const failed = useRef(new Set<string>());
   const history = useRef<string[]>([]);
@@ -21,6 +33,7 @@ export function useRotation(active: boolean, videoId: string, select: (clip: Cli
   const pauseRef = useRef(pause);
   pauseRef.current = pause;
   const stop = useCallback(() => {
+    setCurrentClip(null);
     setPhase('off');
     pauseRef.current();
   }, []);
@@ -61,14 +74,15 @@ export function useRotation(active: boolean, videoId: string, select: (clip: Cli
         if (clips.length) pool.current = clips;
         updated.current = Date.now();
       }
-      const clip = pickClip(pool.current, history.current, failed.current, videoId, Date.now());
+      const clip = pickClip(pool.current, history.current, failed.current, videoId, Date.now(), blocked);
       if (!clip) return setPhase('wait');
+      setCurrentClip(clip);
       selectRef.current(clip);
       setPhase('check');
     }
     const timer = setTimeout(choose, 350);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [active, phase, videoId, skip, stop]);
+  }, [active, phase, videoId, skip, stop, blocked]);
 
   const started = () => {
     if (phase !== 'start') return;
@@ -77,6 +91,17 @@ export function useRotation(active: boolean, videoId: string, select: (clip: Cli
     setPhase('play');
   };
   const label = {off: '無限輪播', fetch: '選片中', wait: '等候新片', check: '檢查雙語', start: '準備播放', play: '輪播中'}[phase];
-  return { phase, label, start, next, stop, skip, started, running: phase !== 'off',
+  const exclude = () => {
+    if (!currentClip || !channelKey(currentClip)) return;
+    remember({ ...blocked, [channelKey(currentClip)]: currentClip.channelTitle });
+    next();
+  };
+  const restore = (key: string) => {
+    const copy = { ...blocked };
+    delete copy[key];
+    remember(copy);
+    if (phase === 'wait') next();
+  };
+  return { phase, label, start, next, stop, skip, started, blocked, restore, exclude, currentClip, running: phase !== 'off',
     ready: useCallback(() => setPhase('start'), []) };
 }

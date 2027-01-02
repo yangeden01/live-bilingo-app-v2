@@ -34,6 +34,20 @@
             android:textStyle="bold"
             android:singleLine="true" />
 
+        <TextView
+            android:id="@+id/widget_btn_video_timer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/widget_btn_background"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="6dp"
+            android:singleLine="true"
+            android:text="∞ 定時輪播"
+            android:textColor="#5EEAD4"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
         <!-- Sleep Timer Status Badge -->
         <TextView
             android:id="@+id/widget_timer_badge"

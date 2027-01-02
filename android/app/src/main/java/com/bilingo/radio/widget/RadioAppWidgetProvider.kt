@@ -272,6 +272,10 @@ class RadioAppWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_header_container, launchPendingIntent)
             views.setOnClickPendingIntent(R.id.widget_station_container, launchPendingIntent)
 
+            val timedVideo = Intent(launchIntent).setAction(MainActivity.ACTION_TIMED_VIDEO)
+            views.setOnClickPendingIntent(R.id.widget_btn_video_timer,
+                PendingIntent.getActivity(context, 15, timedVideo, flags))
+
             // 5. Play / Pause Action
             val togglePlayIntent = Intent(context, RadioAppWidgetProvider::class.java).apply {
                 action = ACTION_WIDGET_TOGGLE_PLAY

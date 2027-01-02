@@ -46,6 +46,9 @@ class MainActivity : ComponentActivity() {
         @Volatile
         var currentInstance: MainActivity? = null
 
+        const val ACTION_TIMED_VIDEO = "com.bilingo.radio.action.TIMED_VIDEO"
+        val pendingVideoTimer = java.util.concurrent.atomic.AtomicBoolean(false)
+
         fun isForeground(): Boolean = isAppInForeground
 
         // 從其他 App（例如 YouTube）分享進來、尚未被前端取走的影片網址
@@ -139,9 +142,17 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private fun captureVideoTimer(intent: Intent?) {
+        if (intent?.action != ACTION_TIMED_VIDEO) return
+        intent.action = Intent.ACTION_MAIN
+        pendingVideoTimer.set(true)
+        activeWebView?.evaluateJavascript("window.dispatchEvent(new Event('video-timer-widget'))", null)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         currentInstance = this
+        captureVideoTimer(intent)
         captureSharedYouTubeUrl(intent)
 
         try {
@@ -357,6 +368,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        captureVideoTimer(intent)
         if (captureSharedYouTubeUrl(intent)) {
             try {
                 activeWebView?.evaluateJavascript(

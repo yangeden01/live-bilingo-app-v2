@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { createPortal } from 'react-dom';
 import { YouTubeBilingualPlayer, YouTubePlayerRef } from './YouTubeBilingualPlayer';
 import { BilingualSubtitleCard } from './BilingualSubtitleCard';
+import { VideoOptions, type VideoPanel } from './VideoOptions';
 import { useRotation } from '../hooks/useRotation';
 import { Infinity as InfinityIcon, SkipForward, Square } from 'lucide-react';
 import { useYouTubeSubtitles } from '../hooks/useYouTubeSubtitles';
@@ -73,6 +74,7 @@ interface Props {
   isVideoLoopEnabled?: boolean;
   onSwitchToRadioMode?: () => void;
   isActive?: boolean;
+  widgetTimerRequest?: number;
 }
 
 // Preset verified caption test video (passes all 6 backend extraction criteria 100%)
@@ -133,7 +135,23 @@ export const YouTubeBilingualView: React.FC<Props> = ({
   isVideoLoopEnabled = false,
   onSwitchToRadioMode,
   isActive = true,
+  widgetTimerRequest = 0,
 }) => {
+  const [panel, setPanel] = useState<VideoPanel | null>(null);
+  const [fullscreenRequest, requestFullscreen] = useState(0);
+  const [rotationVideo, setRotationVideo] = useState('');
+  const [remaining, setRemaining] = useState(0);
+  useEffect(() => {
+    if (widgetTimerRequest) setPanel('widget');
+  }, [widgetTimerRequest]);
+  useEffect(() => {
+    const update = () => setRemaining((window as any).AndroidBridge?.videoSleepSeconds?.() || 0);
+    update();
+    if (!isActive || !remaining) return;
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [isActive, remaining > 0]);
+
   const [isPlayerFullscreen, setIsPlayerFullscreen] = useState(false);
   const [localHighlightDifficulty, setLocalHighlightDifficulty] = useState<boolean>(() => {
     try {
@@ -238,7 +256,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
     progress,
     error,
     retry,
-  } = useYouTubeSubtitles(activeVideoId, currentTimeSeconds);
+  } = useYouTubeSubtitles(activeVideoId, currentTimeSeconds, activeVideoId === rotationVideo);
 
   const [playerState, setPlayerState] = useState<'playing' | 'paused' | 'buffering' | 'idle'>('idle');
   const [autoScroll, setAutoScroll] = useState(true);
@@ -348,6 +366,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
     setRepeatSegmentId(null);
     setInitialTimeSeconds(0);
     setCurrentTimeSeconds(0);
+    setRotationVideo(clip.videoId);
     setActiveVideoId(clip.videoId);
     setAutoScroll(true);
     setIsUserScrolledAway(false);
@@ -362,7 +381,19 @@ export const YouTubeBilingualView: React.FC<Props> = ({
 
   const startRotation = () => {
     setRepeatSegmentId(null);
+    requestFullscreen(n => n + 1);
     rotation.start();
+  };
+
+  const setTimer = (minutes: number) => {
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 180) return;
+    if (panel === 'widget' && minutes > 0) {
+      window.dispatchEvent(new CustomEvent('youtube-shared-url-received'));
+      startRotation();
+    }
+    (window as any).AndroidBridge?.setVideoSleep?.(minutes);
+    setRemaining(minutes * 60);
+    setPanel(null);
   };
 
   useEffect(() => {
@@ -614,6 +645,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
   // Unified loader when a video is selected (via news modal, saved urls, history, or input)
   const startLoadingVideoWithAutoPlay = useCallback((targetVid: string, targetUrl: string, targetTitle?: string, startAt = 0) => {
     if (rotation.running) rotation.stop();
+    setRotationVideo('');
     // If switching from an existing video to a different one, check interstitial ad frequency cap
     if (activeVideoId && activeVideoId !== targetVid) {
           }
@@ -1311,9 +1343,15 @@ export const YouTubeBilingualView: React.FC<Props> = ({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-end gap-2 -mb-3">
+      {panel && <VideoOptions panel={panel} close={() => setPanel(null)}
+        remaining={remaining} setTimer={setTimer} rotation={rotation} />}
+      {/* Top YouTube URL Input & Search Bar */}
+      <div className={`backdrop-blur-md rounded-2xl p-4 sm:p-5 border transition-colors duration-200 shadow-xl space-y-3 ${cardBgClass}`}>
+      <div className="relative flex flex-wrap items-center justify-end gap-2 pb-3 border-b border-slate-500/20">
+        <button type="button" onClick={() => setPanel('channels')} className="min-h-10 px-2 text-sm mr-auto">黑名單</button>
+        {remaining > 0 && <button type="button" className="min-h-10 px-2 text-sm" onClick={() => setPanel('timer')}>剩 {Math.ceil(remaining / 60)} 分</button>}
         {rotation.running && <>
-          <span className="text-xs opacity-80" role="status">{rotation.label}</span>
+          <span className="hidden sm:inline text-xs opacity-80" role="status">{rotation.label}</span>
           <button type="button" onClick={rotation.next} className="flex items-center gap-1 rounded-full border border-slate-500/40 px-3 h-10 text-sm">
             <SkipForward size={16} />下一部
           </button>
@@ -1326,8 +1364,6 @@ export const YouTubeBilingualView: React.FC<Props> = ({
           {rotation.running ? '停止輪播' : '無限輪播'}
         </button>
       </div>
-      {/* Top YouTube URL Input & Search Bar */}
-      <div className={`backdrop-blur-md rounded-2xl p-4 sm:p-5 border transition-colors duration-200 shadow-xl space-y-3 ${cardBgClass}`}>
         <form onSubmit={handleLoadVideo} className="space-y-2.5">
           {/* Row 1: Action Controls (美語精選頻道, 生字本 & 播放/字幕狀態) placed ABOVE URL input to prevent dropdown list from blocking them */}
           {/* Row 1: Action Controls (精選, 生字本, 播放鍵) evenly distributed across the row */}
@@ -1829,6 +1865,10 @@ export const YouTubeBilingualView: React.FC<Props> = ({
               autoPlay={isActive && (rotation.running ? rotation.phase === 'start' : isAutoPlayPending)}
               onError={rotation.running ? rotation.skip : undefined}
               rotation={rotation.running ? rotation : undefined}
+              fullscreenRequest={fullscreenRequest}
+              onTimer={() => setPanel('timer')}
+              remaining={remaining}
+              onChannels={() => setPanel('channels')}
               onLoopReplay={handleLoopReplay}
               fullscreenEnabled
               isActive={isActive}

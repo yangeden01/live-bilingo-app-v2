@@ -288,7 +288,8 @@ class YouTubeNewsManager(
         val videos = JSONArray()
         (shared.await() + feeds.awaitAll().flatten()).distinctBy { it.videoId }.forEach { item ->
             videos.put(JSONObject().put("videoId", item.videoId).put("title", item.title)
-                .put("channelTitle", item.channelTitle).put("publishedAt", item.publishedAt))
+                .put("channelTitle", item.channelTitle).put("channelId", item.channelId)
+                .put("publishedAt", item.publishedAt))
         }
         JSONObject().put("videos", videos).toString()
     }

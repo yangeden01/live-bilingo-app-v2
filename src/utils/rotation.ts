@@ -2,12 +2,18 @@ export interface Clip {
   videoId: string;
   title: string;
   channelTitle: string;
+  channelId?: string;
   publishedAt: string;
 }
 
-export function pickClip(pool: Clip[], history: string[], failed: Set<string>, current: string, now: number) {
+export function channelKey(clip: Clip) {
+  return clip.channelId || clip.channelTitle.trim().toLowerCase();
+}
+
+export function pickClip(pool: Clip[], history: string[], failed: Set<string>, current: string, now: number, blocked: Record<string, string> = {}) {
   const last = pool.find(v => v.videoId === current);
   const eligible = pool.filter(v => {
+    if (Object.hasOwn(blocked, channelKey(v))) return false;
     const age = now - Date.parse(v.publishedAt);
     return /^[\w-]{11}$/.test(v.videoId) && v.videoId !== current && !failed.has(v.videoId)
       && age >= 0 && age <= 7 * 86400000 && !/\blive\b|#shorts/i.test(v.title);

@@ -26,6 +26,10 @@ interface Props {
   fullscreenEnabled?: boolean;
   isActive?: boolean;
   overlaySubtitle?: { english: string; chinese: string } | null;
+  fullscreenRequest?: number;
+  onTimer?: () => void;
+  onChannels?: () => void;
+  remaining?: number;
   rotation?: { label: string; next: () => void; stop: () => void };
   onFullscreenChange?: (isFullscreen: boolean) => void;
   ref?: React.Ref<YouTubePlayerRef>;
@@ -75,6 +79,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
   isActive = true,
   overlaySubtitle = null,
   rotation,
+  fullscreenRequest = 0, onTimer, onChannels, remaining = 0,
   onFullscreenChange,
   ref,
 }) => {
@@ -608,6 +613,14 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
     } catch (_) {}
   };
 
+  const enteredRequest = useRef(0);
+  useEffect(() => {
+    if (isRotationAllowed && fullscreenRequest > enteredRequest.current) {
+      enteredRequest.current = fullscreenRequest;
+      enterFullscreen('button');
+    }
+  }, [fullscreenRequest, isRotationAllowed]);
+
   const exitFullscreen = () => {
     if (!fullscreenModeRef.current) return;
     fullscreenModeRef.current = null;
@@ -923,17 +936,20 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
       </div>
 
       {isFsControlsVisible && !isLive && (
-        <div className="shrink-0 flex items-center gap-1 sm:gap-3 bg-black text-white px-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)]">
+        <div className="shrink-0 flex items-center flex-wrap gap-1 lg:gap-3 bg-black text-white px-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)]">
           <button type="button" aria-label={isPlaying ? '暫停' : '播放'} className="grid place-items-center size-11 shrink-0"
             onClick={() => { togglePlayPause(); revealFsControls(); }}>
             {isPlaying ? <Pause size={20}/> : <Play size={20}/>}
           </button>
-          <span className="hidden sm:inline shrink-0 text-xs font-mono">{formatTime(currentTime)} / {formatTime(duration)}</span>
+          <span className="hidden lg:inline shrink-0 text-xs font-mono">{formatTime(currentTime)} / {formatTime(duration)}</span>
           <input type="range" min={0} max={duration || 100} step={0.1} value={currentTime}
             onChange={e => { handleSeek(e); revealFsControls(); }} disabled={!isReady || duration <= 0}
             className="min-w-0 flex-1 accent-teal-400" aria-label="播放進度" />
+          {onTimer && <button type="button" aria-label="定時關閉 App" onClick={onTimer}
+            className="min-w-11 h-11 shrink-0 text-sm text-amber-300">{remaining > 0 ? '剩 ' + Math.ceil(remaining / 60) + ' 分' : '定時'}</button>}
           {rotation && <>
-            <span className="hidden md:inline text-xs text-teal-300">{rotation.label}</span>
+            <button type="button" className="h-11 min-w-11 shrink-0 text-sm" onClick={onChannels}>黑名單</button>
+            <span className="hidden lg:inline text-xs text-teal-300">{rotation.label}</span>
             <button type="button" className="h-11 min-w-11 text-sm" onClick={rotation.next}>下一部</button>
             <button type="button" className="h-11 min-w-11 text-sm text-rose-300" onClick={rotation.stop}>停止輪播</button>
           </>}

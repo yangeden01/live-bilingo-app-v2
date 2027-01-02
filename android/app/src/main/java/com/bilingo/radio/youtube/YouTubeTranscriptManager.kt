@@ -165,6 +165,7 @@ class YouTubeTranscriptManager(
                 put("durationSeconds", durationSecs)
                 put("language", langCode)
                 put("languageCode", langCode)
+                put("englishAudio", hasEnglishAudio(playerJson, captionTracks))
                 put("segments", segmentsArray)
             }
 
@@ -251,6 +252,29 @@ class YouTubeTranscriptManager(
             Log.w(TAG, "Watch page scrape fallback failed: ${e.message}")
             null
         }
+    }
+
+    // Manual English captions can be translations. Prefer the default audio language,
+    // and accept English speech recognition only when track metadata is unavailable.
+    private fun hasEnglishAudio(player: JSONObject?, tracks: JSONArray): Boolean {
+        val details = player?.optJSONObject("videoDetails")
+        if (details?.optBoolean("isLiveContent") == true) return false
+        val formats = player?.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats")
+        val languages = mutableSetOf<String>()
+        for (i in 0 until (formats?.length() ?: 0)) {
+            val audio = formats?.optJSONObject(i)?.optJSONObject("audioTrack") ?: continue
+            val lang = audio.optString("id").substringBefore('.').substringBefore('-').lowercase()
+            if (!lang.matches(Regex("[a-z]{2,3}"))) continue
+            if (audio.optBoolean("audioIsDefault")) languages.add(lang)
+        }
+        val asr = mutableSetOf<String>()
+        for (i in 0 until tracks.length()) {
+            val track = tracks.optJSONObject(i) ?: continue
+            if (track.optString("kind") == "asr") {
+                asr.add(track.optString("languageCode").substringBefore('-').lowercase())
+            }
+        }
+        return (languages.isNotEmpty() || asr.isNotEmpty()) && (languages + asr).all { it == "en" }
     }
 
     private fun extractCaptionTracks(playerJson: JSONObject?): JSONArray? {

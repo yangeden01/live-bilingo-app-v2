@@ -29,6 +29,19 @@
             android:stopWithTask="true"
             android:foregroundServiceType="mediaPlayback" />
 
+        <receiver
+            android:name=".widget.VideoAppWidgetProvider"
+            android:label="@string/video_widget_name"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_video_info" />
+        </receiver>
+
         <!-- Home Screen Radio Control AppWidget Receiver -->
         <receiver
             android:name=".widget.RadioAppWidgetProvider"

@@ -1,5 +1,22 @@
+import { categoryOf, publishedAgo, type Clip } from '../utils/rotation';
+import { getPersistentItem, setPersistentItem } from '../utils/persistentStorage';
 import React, { useEffect, useRef, useState, useImperativeHandle } from 'react';
 import { Play, Pause, RotateCcw, Volume2, AlertCircle, Youtube, Maximize2, Minimize2, ChevronsLeft, ChevronsRight } from 'lucide-react';
+
+function RotationBadge({ clip }: { clip: Clip }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick(n => n + 1), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="pointer-events-none absolute z-[6] top-[max(0.75rem,env(safe-area-inset-top))] left-[max(0.75rem,env(safe-area-inset-left))] flex max-w-[92%] items-center gap-2 rounded-lg bg-black/65 px-3 py-1.5 text-xs sm:text-sm text-white">
+      <span className="shrink-0 font-semibold text-teal-300">{categoryOf(clip)}</span>
+      <span className="truncate">{clip.channelTitle}</span>
+      <span className="shrink-0 text-slate-200">· {publishedAgo(clip.publishedAt)}</span>
+    </div>
+  );
+}
 
 export interface YouTubePlayerRef {
   play: () => void;
@@ -25,7 +42,12 @@ interface Props {
   fullscreenEnabled?: boolean;
   isActive?: boolean;
   overlaySubtitle?: { english: string; chinese: string } | null;
-  overlayFontSize?: 'small' | 'medium' | 'large' | 'xlarge';
+  rotationClip?: Clip | null;
+  fullscreenRequest?: number;
+  onTimer?: () => void;
+  onChannels?: () => void;
+  remaining?: number;
+  rotation?: { label: string; next: () => void; stop: () => void };
   onFullscreenChange?: (isFullscreen: boolean) => void;
   ref?: React.Ref<YouTubePlayerRef>;
 }
@@ -37,7 +59,8 @@ const SEEK_STEP_SECONDS = 10;
 const DOUBLE_TAP_MS = 300;
 const SEEK_BURST_MS = 800;
 
-const OVERLAY_FONT_SCALE = { small: 0.85, medium: 1, large: 1.15, xlarge: 1.3 } as const;
+const sizes = [16, 19, 22, 25, 28, 32, 36, 40, 44];
+const fontKey = 'youtube_fullscreen_caption_step';
 
 const getAndroidBridge = (): any => (typeof window !== 'undefined' ? (window as any).AndroidBridge : undefined);
 
@@ -72,7 +95,8 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
   fullscreenEnabled = false,
   isActive = true,
   overlaySubtitle = null,
-  overlayFontSize = 'medium',
+  rotation,
+  rotationClip, fullscreenRequest = 0, onTimer, onChannels, remaining = 0,
   onFullscreenChange,
   ref,
 }) => {
@@ -80,6 +104,11 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
   const playerRef = useRef<any>(null);
   const timePollIntervalRef = useRef<any>(null);
   const [isReady, setIsReady] = useState(false);
+  const readyVideo = useRef('');
+  const rotationPlaying = useRef(false);
+  const rotating = useRef(false);
+  rotating.current = !!rotation;
+  const tracePosition = useRef(-1);
   const [isPlaying, setIsPlaying] = useState(false);
   const prevVideoIdRef = useRef(videoId);
   const currentTimeRef = useRef(initialTimeSeconds || 0);
@@ -132,6 +161,17 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
   fullscreenModeRef.current = fullscreenMode;
   const isFullscreen = fullscreenMode !== null;
   const [showFsControls, setShowFsControls] = useState(false);
+  const [fontStep, setFontStep] = useState(() => {
+    const saved = Number(getPersistentItem(fontKey) ?? -1);
+    return Number.isInteger(saved) && saved >= 0 && saved < sizes.length
+      ? saved : Math.min(window.innerWidth, window.innerHeight) >= 600 ? 4 : 2;
+  });
+  const adjustFont = (delta: number) => {
+    const step = Math.min(sizes.length - 1, Math.max(0, fontStep + delta));
+    setFontStep(step);
+    setPersistentItem(fontKey, String(step));
+    revealFsControls();
+  };
   const fsControlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onFullscreenChangeRef = useRef(onFullscreenChange);
   onFullscreenChangeRef.current = onFullscreenChange;
@@ -173,7 +213,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
     pause: () => {
       try {
         autoPlayLatchRef.current = false;
-        playerRef.current?.pauseVideo();
+        playerRef.current?.pauseVideo?.();
         setIsPlaying(false);
         onStateChangeRef.current?.('paused');
       } catch (e) {
@@ -249,6 +289,10 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
       if (playerRef.current && typeof playerRef.current.getCurrentTime === 'function') {
         const time = playerRef.current.getCurrentTime();
         if (typeof time === 'number' && !isNaN(time)) {
+          if (rotating.current && Math.abs(time - tracePosition.current) >= 5) {
+            tracePosition.current = time;
+            console.debug('[Rotation] position', time.toFixed(1), 'buffer', playerRef.current.getVideoLoadedFraction?.());
+          }
           setCurrentTime(time);
           onTimeUpdateRef.current?.(time);
         }
@@ -266,6 +310,10 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
 
   useEffect(() => {
     setPlayerError(null);
+    readyVideo.current = '';
+    rotationPlaying.current = false;
+    tracePosition.current = -5;
+    autoPlayLatchRef.current = autoPlayRef.current;
     setIsReady(false);
     setIsPlaying(false);
     hasAppliedInitialTimeRef.current = false;
@@ -296,7 +344,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
         playerRef.current = new window.YT.Player(containerId, {
           videoId,
           playerVars: {
-            autoplay: autoPlayRef.current ? 1 : 0,
+            autoplay: !rotating.current && autoPlayRef.current ? 1 : 0,
             controls: 0,
             disablekb: 1,
             fs: 0,
@@ -320,9 +368,13 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
           events: {
             onReady: (event: any) => {
               if (!isMounted) return;
+              readyVideo.current = videoId;
               setIsReady(true);
               disableYouTubeCaptions(event.target);
               syncDuration(event.target);
+              // A rotation waits for both the first bilingual batch and onReady.
+              // Never seek/pause the unstarted iframe or race a second play call.
+              if (rotating.current) return;
               if (autoPlayRef.current || autoPlayLatchRef.current) {
                 // 播放可能被延遲擋下，短時間內再補送幾次，直到 YouTube 回報播放中
                 autoPlayRetryTimersRef.current.forEach(clearTimeout);
@@ -374,6 +426,8 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
               if (!isMounted) return;
               // YT.PlayerState: -1 (unstarted), 0 (ended), 1 (playing), 2 (paused), 3 (buffering), 5 (video cued)
               const stateCode = event.data;
+              if (rotating.current) console.debug('[Rotation] state', stateCode, 'position',
+                event.target.getCurrentTime?.(), 'buffer', event.target.getVideoLoadedFraction?.());
               syncDuration(event.target);
               if (stateCode === 1) {
                 // 字幕模組常在開始播放後才載入，播放時再關一次
@@ -384,7 +438,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
                   bufferingTimeoutRef.current = null;
                 }
                 // Guard: If starting from beginning, verify YouTube didn't resume mid-stream from user watch history
-                if (!hasAppliedInitialTimeRef.current && (!initialTimeSeconds || initialTimeSeconds === 0)) {
+                if (!rotating.current && !hasAppliedInitialTimeRef.current && (!initialTimeSeconds || initialTimeSeconds === 0)) {
                   hasAppliedInitialTimeRef.current = true;
                   try {
                     const currentPos = event.target.getCurrentTime();
@@ -521,7 +575,14 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
 
   // Whenever autoPlay prop becomes true while player is ready, automatically trigger playback
   useEffect(() => {
-    if (autoPlay && isReady && playerRef.current) {
+    if (autoPlay && isReady && playerRef.current && readyVideo.current === videoId) {
+      if (rotating.current) {
+        if (rotationPlaying.current) return;
+        rotationPlaying.current = true;
+        console.debug('[Rotation] start');
+        playerRef.current.playVideo();
+        return;
+      }
       try {
         if (typeof playerRef.current.playVideo === 'function') {
           playerRef.current.playVideo();
@@ -533,7 +594,21 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
         console.warn('[YouTubePlayer] autoPlay playVideo error:', err);
       }
     }
-  }, [autoPlay, isReady]);
+  }, [autoPlay, isReady, videoId]);
+
+  // Retry once when the iframe stalls before its clock begins advancing.
+  useEffect(() => {
+    if (!rotation || !autoPlay || !isReady || readyVideo.current !== videoId) return;
+    const timer = setTimeout(() => {
+      const player = playerRef.current;
+      const time = player?.getCurrentTime?.() ?? 0;
+      const state = player?.getPlayerState?.();
+      if (time >= 1.5 || state === 2 || state === 0 || !rotating.current) return;
+      console.debug('[Rotation] retry', state, time, player?.getVideoLoadedFraction?.());
+      player?.loadVideoById?.({ videoId, startSeconds: 0 });
+    }, 7000);
+    return () => clearTimeout(timer);
+  }, [autoPlay, isReady, videoId, !!rotation]);
 
   const togglePlayPause = () => {
     if (!playerRef.current) return;
@@ -554,6 +629,14 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
       getAndroidBridge()?.setVideoFullscreen?.(true, mode === 'button');
     } catch (_) {}
   };
+
+  const enteredRequest = useRef(0);
+  useEffect(() => {
+    if (isRotationAllowed && fullscreenRequest > enteredRequest.current) {
+      enteredRequest.current = fullscreenRequest;
+      enterFullscreen('button');
+    }
+  }, [fullscreenRequest, isRotationAllowed]);
 
   const exitFullscreen = () => {
     if (!fullscreenModeRef.current) return;
@@ -751,23 +834,23 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
     );
   }
 
-  const overlayScale = OVERLAY_FONT_SCALE[overlayFontSize] ?? 1;
+  const captionPx = sizes[fontStep];
   const hasOverlayText = !!(overlaySubtitle && (overlaySubtitle.english || overlaySubtitle.chinese));
   const isPausedInFullscreen = isFullscreen && !isLive && !isPlaying && !playerError;
-  const isFsControlsVisible = isFullscreen && (showFsControls || isPausedInFullscreen);
+  const isFsControlsVisible = isFullscreen && (showFsControls || isPausedInFullscreen || !!playerError);
 
   return (
     <div
       className={
         isFullscreen
-          ? 'fixed inset-0 z-[10000] bg-black'
+          ? 'fixed inset-0 z-[10000] bg-black flex flex-col'
           : 'w-full overflow-hidden rounded-2xl bg-slate-950 border border-slate-800 shadow-xl'
       }
     >
       {/* 16:9 Video Container（全螢幕時填滿整個畫面） */}
       <div
         className={`relative w-full bg-black flex items-center justify-center overflow-hidden group [&_iframe]:w-full [&_iframe]:h-full ${
-          isFullscreen ? 'h-full' : 'aspect-video'
+          isFullscreen ? 'min-h-0 flex-1' : 'aspect-video'
         }`}
       >
         <div id={containerId} className="w-full h-full pointer-events-none" />
@@ -784,18 +867,17 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
           <div className="absolute inset-0 z-[6] bg-black/85 pointer-events-none" />
         )}
 
+        {isFullscreen && rotationClip && <RotationBadge clip={rotationClip} />}
         {/* 全螢幕：雙語字幕疊在畫面下方 */}
         {isFullscreen && hasOverlayText && (
           <div
-            className={`absolute inset-x-0 bottom-0 z-[6] flex justify-center px-[6%] pointer-events-none ${
-              isFsControlsVisible && !isLive ? 'pb-[4.5rem]' : 'pb-[max(1rem,env(safe-area-inset-bottom))]'
-            }`}
+            className="absolute inset-x-0 bottom-0 z-[6] flex justify-center px-[5%] pb-2 pointer-events-none"
           >
             <div className="max-w-full rounded-xl bg-black/60 px-4 py-1.5 text-center [text-shadow:0_1px_3px_rgba(0,0,0,0.9)]">
               {overlaySubtitle!.english && (
                 <p
                   className="font-semibold leading-snug text-white"
-                  style={{ fontSize: `calc(clamp(15px, 4.6vh, 40px) * ${overlayScale})` }}
+                  style={{ fontSize: captionPx }}
                 >
                   {overlaySubtitle!.english}
                 </p>
@@ -803,7 +885,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
               {overlaySubtitle!.chinese && (
                 <p
                   className="font-medium leading-snug text-amber-200"
-                  style={{ fontSize: `calc(clamp(14px, 4.3vh, 38px) * ${overlayScale})` }}
+                  style={{ fontSize: captionPx }}
                 >
                   {overlaySubtitle!.chinese}
                 </p>
@@ -831,33 +913,8 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
         )}
 
         {/* 全螢幕：點畫面後顯示的控制鍵，3 秒後自動隱藏；暫停時一直顯示 */}
-        {isFsControlsVisible && (
-          <>
-            {!isLive && (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="absolute z-[7] inset-x-0 bottom-0 flex items-center gap-3 bg-gradient-to-t from-black/70 to-transparent pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] px-[max(1.5rem,env(safe-area-inset-left))]"
-              >
-                <span className="shrink-0 text-xs font-mono text-white/90">
-                  {formatTime(currentTime)} / {formatTime(duration)}
-                </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={duration || 100}
-                  step={0.1}
-                  value={currentTime}
-                  onChange={(e) => {
-                    handleSeek(e);
-                    revealFsControls();
-                  }}
-                  disabled={!isReady || duration <= 0}
-                  className="w-full h-1.5 rounded-lg appearance-none cursor-pointer bg-white/30 accent-red-500 focus:outline-none"
-                  aria-label="播放進度"
-                />
-              </div>
-            )}
-            <button
+        {isFsControlsVisible && isLive && (
+<button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
@@ -869,22 +926,6 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
             >
               <Minimize2 className="w-5 h-5" />
             </button>
-            {!isLive && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  togglePlayPause();
-                  revealFsControls();
-                }}
-                className="absolute z-[7] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full bg-black/60 text-white flex items-center justify-center cursor-pointer active:scale-95"
-                title={isPlaying ? '暫停' : '播放'}
-                aria-label={isPlaying ? '暫停' : '播放'}
-              >
-                {isPlaying ? <Pause className="w-7 h-7 fill-current" /> : <Play className="w-7 h-7 fill-current ml-1" />}
-              </button>
-            )}
-          </>
         )}
 
         {/* 直播沒有控制列，全螢幕鍵放在畫面右下角 */}
@@ -911,6 +952,34 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
           </div>
         )}
       </div>
+
+      {isFsControlsVisible && !isLive && (
+        <div className="shrink-0 flex items-center flex-wrap gap-1 lg:gap-3 bg-black text-white px-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)]">
+          <button type="button" aria-label={isPlaying ? '暫停' : '播放'} className="grid place-items-center size-11 shrink-0"
+            onClick={() => { togglePlayPause(); revealFsControls(); }}>
+            {isPlaying ? <Pause size={20}/> : <Play size={20}/>}
+          </button>
+          <span className="hidden lg:inline shrink-0 text-xs font-mono">{formatTime(currentTime)} / {formatTime(duration)}</span>
+          <input type="range" min={0} max={duration || 100} step={0.1} value={currentTime}
+            onChange={e => { handleSeek(e); revealFsControls(); }} disabled={!isReady || duration <= 0}
+            className="min-w-0 flex-1 accent-teal-400" aria-label="播放進度" />
+          {onTimer && <button type="button" aria-label="定時關閉 App" onClick={onTimer}
+            className="min-w-11 h-11 shrink-0 text-sm text-amber-300">{remaining > 0 ? '剩 ' + Math.ceil(remaining / 60) + ' 分' : '定時'}</button>}
+          {rotation && <>
+            <button type="button" className="h-11 min-w-11 shrink-0 text-sm" onClick={onChannels}>黑名單</button>
+            <span className="hidden lg:inline text-xs text-teal-300">{rotation.label}</span>
+            <button type="button" className="h-11 min-w-11 text-sm" onClick={rotation.next}>下一部</button>
+            <button type="button" className="h-11 min-w-11 text-sm text-rose-300" onClick={rotation.stop}>停止輪播</button>
+          </>}
+          <button type="button" className="size-11 shrink-0 rounded-lg bg-white/10 text-base disabled:opacity-35"
+            aria-label="縮小全螢幕字幕" disabled={fontStep === 0} onClick={() => adjustFont(-1)}>A−</button>
+          <button type="button" className="size-11 shrink-0 rounded-lg bg-white/10 text-xl disabled:opacity-35"
+            aria-label="放大全螢幕字幕" disabled={fontStep === sizes.length - 1} onClick={() => adjustFont(1)}>A＋</button>
+          <button type="button" className="size-11 shrink-0 grid place-items-center" aria-label="離開全螢幕" onClick={exitFullscreen}>
+            <Minimize2 size={20}/>
+          </button>
+        </div>
+      )}
 
       {/* Embedded Player Control Bar (Hidden completely in live streaming mode) */}
       {!isLive && !isFullscreen && (

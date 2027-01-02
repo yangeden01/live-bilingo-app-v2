@@ -143,6 +143,7 @@ class WebAppInterface(
 
     fun destroy() {
         isDestroyed = true
+        sleepHandler.removeCallbacks(closeVideo)
         try {
             sttManager.stop()
         } catch (_: Exception) {}
@@ -257,6 +258,38 @@ class WebAppInterface(
     fun onNetworkRestored() {
         onNetworkRestoredInternal()
     }
+
+    @JavascriptInterface
+    fun consumeVideoTimerWidget(): Boolean = MainActivity.pendingVideoTimer.getAndSet(false)
+
+    private val sleepHandler = Handler(Looper.getMainLooper())
+    @Volatile private var videoDeadline = 0L
+    private val closeVideo = object : Runnable {
+        override fun run() {
+            if (isDestroyed || videoDeadline == 0L) return
+            val left = videoDeadline - android.os.SystemClock.elapsedRealtime()
+            if (left > 0) {
+                sleepHandler.postDelayed(this, minOf(left, 10000L))
+                return
+            }
+            videoDeadline = 0L
+            runCatching { getWebView()?.loadUrl("about:blank") }
+            runCatching { RadioForegroundService.stopNativePlayer() }
+            exitApp(false)
+        }
+    }
+
+    @JavascriptInterface
+    fun setVideoSleep(minutes: Int) {
+        if (minutes !in 0..180) return
+        videoDeadline = if (minutes == 0) 0L else android.os.SystemClock.elapsedRealtime() + minutes * 60000L
+        sleepHandler.removeCallbacks(closeVideo)
+        if (minutes > 0) sleepHandler.post(closeVideo)
+    }
+
+    @JavascriptInterface
+    fun videoSleepSeconds(): Int =
+        ((videoDeadline - android.os.SystemClock.elapsedRealtime() + 999) / 1000).coerceAtLeast(0L).toInt()
 
     /** 取出（並清除）從 YouTube 分享進來的網址；沒有時回傳空字串。 */
     @JavascriptInterface
@@ -812,8 +845,18 @@ class WebAppInterface(
 
     @JavascriptInterface
     fun fetchYouTubeNews(forceRefresh: Boolean, callbackId: String) {
+        requestNews(callbackId) { youtubeNewsManager.fetchRecentNews(forceRefresh) }
+    }
+
+    @JavascriptInterface
+    fun fetchRotationFeed(callbackId: String) {
+        requestNews(callbackId) { youtubeNewsManager.rotationFeed() }
+    }
+
+    private fun requestNews(callbackId: String, load: suspend () -> String) {
+        if (!callbackId.matches(Regex("[a-zA-Z0-9_]+"))) return
         CoroutineScope(Dispatchers.IO).launch {
-            val resultJson = youtubeNewsManager.fetchRecentNews(forceRefresh)
+            val resultJson = runCatching { load() }.getOrDefault("{}")
             Handler(Looper.getMainLooper()).post {
                 if (isDestroyed) return@post
                 try {
@@ -850,7 +893,9 @@ class WebAppInterface(
                         val obj = jsonArray.getJSONObject(i)
                         val id = obj.optString("id", "")
                         val text = obj.optString("text", "")
-                        val translation = translationRepo.translateToTraditionalChinese(text)
+                        val translation = translationRepo.translateToTraditionalChinese(
+                            text, caption = true, combined = obj.optBoolean("combined", false)
+                        )
                         org.json.JSONObject().apply {
                             put("id", id)
                             put("traditionalChinese", translation)

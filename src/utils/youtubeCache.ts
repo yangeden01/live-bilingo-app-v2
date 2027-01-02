@@ -2,7 +2,7 @@ import { CachedYouTubeData, YouTubeSubtitleItem } from '../types';
 import { getPersistentItem, setPersistentItem } from './persistentStorage';
 import { PRESET_YOUTUBE_DATA } from './presetYouTubeData';
 
-export const YOUTUBE_CACHE_VERSION = 1;
+export const YOUTUBE_CACHE_VERSION = 2;
 const CACHE_KEY_PREFIX = 'yt_subtitles_';
 
 export function getCachedYouTubeData(videoId: string): CachedYouTubeData | null {

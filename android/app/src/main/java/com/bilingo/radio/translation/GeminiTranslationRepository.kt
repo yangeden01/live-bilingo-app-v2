@@ -99,7 +99,13 @@ class GeminiTranslationRepository(
         return cfg
     }
 
-    suspend fun translateToTraditionalChinese(englishText: String): String = withContext(Dispatchers.IO) {
+    @Volatile private var captionGtxRetryAt = 0L
+
+    suspend fun translateToTraditionalChinese(
+        englishText: String,
+        caption: Boolean = false,
+        combined: Boolean = false
+    ): String = withContext(Dispatchers.IO) {
         val trimmed = englishText.trim()
         if (trimmed.isEmpty()) return@withContext ""
 
@@ -107,39 +113,49 @@ class GeminiTranslationRepository(
             translationCache[trimmed]?.let { return@withContext it }
         }
 
-        // Tier 1: Fast Google Translate Neural Engine (GTX)
-        try {
-            val encodedQuery = URLEncoder.encode(trimmed, "UTF-8")
-            val gtxUrl = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-TW&dt=t&q=$encodedQuery"
-            val gtxRequest = Request.Builder()
-                .url(gtxUrl)
-                .addHeader("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36")
-                .build()
+        // Avoid multiplying a throttled batch into twelve calls to the same endpoint.
+        if (!caption || android.os.SystemClock.elapsedRealtime() >= captionGtxRetryAt) {
+            // Tier 1: Fast Google Translate Neural Engine (GTX)
+            try {
+                val encodedQuery = URLEncoder.encode(trimmed, "UTF-8")
+                val gtxUrl = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-TW&dt=t&q=$encodedQuery"
+                val gtxRequest = Request.Builder()
+                    .url(gtxUrl)
+                    .addHeader("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36")
+                    .build()
 
-            val gtxResponse = client.newCall(gtxRequest).execute()
-            if (gtxResponse.isSuccessful) {
-                val gtxBody = gtxResponse.body?.string()
-                if (!gtxBody.isNullOrEmpty()) {
-                    val rootArray = JSONArray(gtxBody)
-                    val sentencesArray = rootArray.optJSONArray(0)
-                    if (sentencesArray != null && sentencesArray.length() > 0) {
-                        val sb = StringBuilder()
-                        for (i in 0 until sentencesArray.length()) {
-                            val segment = sentencesArray.optJSONArray(i)
-                            val translatedSegment = segment?.optString(0, "") ?: ""
-                            sb.append(translatedSegment)
-                        }
-                        val result = sb.toString().trim()
-                        if (result.isNotEmpty() && !result.matches(Regex("^[a-zA-Z0-9\\s.,!?'\"-]+$"))) {
-                            cacheResult(trimmed, result)
-                            return@withContext result
+                val gtxResponse = client.newCall(gtxRequest).execute()
+                if (!gtxResponse.isSuccessful) {
+                    if (caption && gtxResponse.code == 429) {
+                        captionGtxRetryAt = android.os.SystemClock.elapsedRealtime() + 60_000L
+                    }
+                    gtxResponse.close()
+                } else {
+                    val gtxBody = gtxResponse.body?.string()
+                    if (!gtxBody.isNullOrEmpty()) {
+                        val rootArray = JSONArray(gtxBody)
+                        val sentencesArray = rootArray.optJSONArray(0)
+                        if (sentencesArray != null && sentencesArray.length() > 0) {
+                            val sb = StringBuilder()
+                            for (i in 0 until sentencesArray.length()) {
+                                val segment = sentencesArray.optJSONArray(i)
+                                val translatedSegment = segment?.optString(0, "") ?: ""
+                                sb.append(translatedSegment)
+                            }
+                            val result = sb.toString().trim()
+                            if (result.isNotEmpty() && !result.matches(Regex("^[a-zA-Z0-9\\s.,!?'\"-]+$"))) {
+                                if (!combined) cacheResult(trimmed, result)
+                                return@withContext result
+                            }
                         }
                     }
                 }
+            } catch (e: Exception) {
+                android.util.Log.d("GeminiTranslationRepo", "GTX translate note: ${e.message}")
             }
-        } catch (e: Exception) {
-            android.util.Log.d("GeminiTranslationRepo", "GTX translate note: ${e.message}")
         }
+        // Only GTX supports our numbered payload. Let the caller retry individual cues.
+        if (combined) return@withContext ""
 
         // Tier 2: Google Clients5 High-Speed Endpoint
         try {
@@ -265,6 +281,7 @@ class GeminiTranslationRepository(
         }
 
         // Tier 5: Contextual Fallback
+        if (caption) return@withContext ""
         val fallback = fallbackTranslate(trimmed)
         return@withContext fallback
     }

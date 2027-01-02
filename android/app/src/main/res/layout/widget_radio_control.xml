@@ -28,7 +28,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="6dp"
-            android:text="@string/app_name"
+            android:text="@string/radio_widget_title"
             android:textColor="#94A3B8"
             android:textSize="11sp"
             android:textStyle="bold"

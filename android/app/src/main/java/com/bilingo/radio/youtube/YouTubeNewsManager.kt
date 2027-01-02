@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Log
 import androidx.core.text.HtmlCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
@@ -97,6 +99,59 @@ class YouTubeNewsManager(
         NewsChannel("Reuters", "UChqUTb7kYRX8-EiaN3XFrSQ", "News"),
         NewsChannel("Associated Press", "UC52X5wxOL_s5yw0dQk7NtgA", "News"),
         NewsChannel("Sky News", "UCoMdktPbSTixAyNGwb-UYkQ", "News")
+    )
+
+    // Keep rotation sources separate from the curated news screen.
+    private val rotationChannels = reputableChannels.filter { it.category != "Entertainment" }.map {
+        when (it.name) {
+            "TED" -> it.copy(name = "TEDx Talks")
+            "Big Think" -> it.copy(name = "MIT OpenCourseWare")
+            "Bloomberg" -> it.copy(name = "Bloomberg Television")
+            "National Geographic" -> it.copy(category = "Nature")
+            "Veritasium", "Kurzgesagt – In a Nutshell" -> it.copy(category = "Science")
+            else -> it
+        }
+    } + listOf(
+        NewsChannel("OpenAI", "UCXZCJLdBC09xxGZ6gcdrc6A", "AI"),
+        NewsChannel("Google DeepMind", "UCP7jMXSY2xbc3KCAE0MHQ-A", "AI"),
+        NewsChannel("Two Minute Papers", "UCbfYPyITQ-7l4upoX8nvctg", "AI"),
+        NewsChannel("TheAIGRID", "UCbY9xX3_jW5c2fjlZVBI4cg", "AI"),
+        NewsChannel("The AI Advantage", "UCRJFAp0rewx8kzdhEqDHIlA", "AI"),
+        NewsChannel("MattVidPro", "UC5Wz4fFacYuON6IKbhSa7Zw", "AI"),
+        NewsChannel("Theoretically Media", "UC9Ryt3XOGYBoAJVsBHNGDzA", "AI"),
+        NewsChannel("Wes Roth", "UCqcbQf6yw5KzRoDDcZ_wBSw", "AI"),
+        NewsChannel("Fireship", "UCsBjURrPoezykLs9EqgamOA", "Technology"),
+        NewsChannel("Linus Tech Tips", "UCXuqSBlHAE6Xw-yeJA0Tunw", "Technology"),
+        NewsChannel("TechLinked", "UCeeFfhMcJa1kjtfZAGskOCA", "Technology"),
+        NewsChannel("Techquickie", "UC0vBXGSyV14uvJ4hECDOl0Q", "Technology"),
+        NewsChannel("Engadget", "UC-6OW5aJYBFM33zXQlBKPNA", "Technology"),
+        NewsChannel("Dave2D", "UCVYamHliCI9rw1tHR1xbkfw", "Technology"),
+        NewsChannel("Mrwhosetheboss", "UCMiJRAwDNSNzuYeN2uWa0pA", "Technology"),
+        NewsChannel("TechCrunch", "UCCjyq_K1Xwfg8Lndy7lKMpA", "Technology"),
+        NewsChannel("Android Authority", "UCgyqtNWZmIxTx3b6OxTSALw", "Technology"),
+        NewsChannel("IBM Technology", "UCKWaEZ-_VweaEx1j62do_vQ", "Technology"),
+        NewsChannel("Computerphile", "UC9-y-6csu5WGm29I7JiwpnA", "Technology"),
+        NewsChannel("SciShow", "UCZYTClx2T1of7BRZ86-8fow", "Science"),
+        NewsChannel("minutephysics", "UCUHW94eEFW7hkUMVaZz4eDg", "Science"),
+        NewsChannel("AsapSCIENCE", "UCC552Sd-3nyi_tk2BudLUzA", "Science"),
+        NewsChannel("Sabine Hossenfelder", "UC1yNl2E66ZzKApQdRuTQ4tw", "Science"),
+        NewsChannel("PBS Space Time", "UC7_gcs09iThXybpVgjHZ_7g", "Science"),
+        NewsChannel("ScienceClic English", "UCWvq4kcdNI1r1jZKFw9TiUA", "Science"),
+        NewsChannel("Dr. Becky", "UCYNbYGl89UUowy8oXkipC-Q", "Science"),
+        NewsChannel("NASA", "UCLA_DiR1FfKNvjuUpBHmylQ", "Science"),
+        NewsChannel("Steve Mould", "UCEIwxahdLz7bap-VDs9h35A", "Science"),
+        NewsChannel("The Action Lab", "UC1VLQPn9cYSqx8plbk9RxxQ", "Science"),
+        NewsChannel("Science Magazine", "UCv0aU2eKry3kdSTnFa8QAWA", "Science"),
+        NewsChannel("New Scientist", "UCt5OA3LingpZBeEyPYmputQ", "Science"),
+        NewsChannel("Astrum", "UC-9b7aDP6ZN0coj9-xFnrtw", "Science"),
+        NewsChannel("Fraser Cain", "UCogrSQkBJn1KF0N9I4oM7eQ", "Science"),
+        NewsChannel("Numberphile", "UCoxcjq-8xIDTYp3uz647V5A", "Science"),
+        NewsChannel("Real Engineering", "UCR1IuLEqb6UEA_zQ81kwXfg", "Engineering"),
+        NewsChannel("SmarterEveryDay", "UC6107grRI4m0o2-emgoDnAA", "Engineering"),
+        NewsChannel("Practical Engineering", "UCMOqf8ab-42UUQIdVoKwjlQ", "Engineering"),
+        NewsChannel("Mark Rober", "UCY1kMZp36IQSyNx_9h4mpCg", "Engineering"),
+        NewsChannel("TED", "UCAuUUnT6oDeKwE6v1NGQxug", "TED"),
+        NewsChannel("Big Think", "UCvQECJukTDE2i6aCoMnS-Vg", "TED"),
     )
 
     private data class CachedNews(val timestamp: Long, val jsonResponse: String)
@@ -261,6 +316,47 @@ class YouTubeNewsManager(
             Log.d(TAG, "Bundled asset snapshot not loaded: ${e.message}")
             return emptyList()
         }
+    }
+
+    // Rotation never falls through to the metered per-device search path.
+    suspend fun rotationFeed(): String = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val since = now - TimeUnit.DAYS.toMillis(7)
+        val shared = async { loadSharedFeed(false, now).map { it.raw } }
+        val byId = rotationChannels.associateBy { it.id }
+        val slots = Semaphore(12)
+        val feeds = rotationChannels.map { channel ->
+            async {
+                slots.withPermit {
+                    try {
+                        val request = Request.Builder()
+                            .url("https://www.youtube.com/feeds/videos.xml?channel_id=${channel.id}").build()
+                        client.newCall(request).apply { timeout().timeout(7, TimeUnit.SECONDS) }.execute().use {
+                            if (!it.isSuccessful) emptyList() else parseChannelFeedXml(
+                                it.body?.string().orEmpty(), channel, since, now,
+                                SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US),
+                                SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US)
+                            )
+                        }
+                    } catch (_: java.io.IOException) {
+                        emptyList<RawNewsItem>()
+                    }
+                }
+            }
+        }
+        val videos = JSONArray()
+        (shared.await() + feeds.awaitAll().flatten()).distinctBy { it.videoId }.forEach { item ->
+            val source = byId[item.channelId]
+            val category = source?.category ?: when (item.channelTitle) {
+                "CNBC Make It" -> "Business"
+                "Vanity Fair", "Late Night with Seth Meyers", "The Daily Show" -> "Entertainment"
+                else -> item.category
+            }
+            videos.put(JSONObject().put("videoId", item.videoId).put("title", item.title)
+                .put("category", category).put("channelTitle", source?.name ?: item.channelTitle).put("channelId", item.channelId)
+                .put("publishedAt", item.publishedAt))
+        }
+        JSONObject().put("videos", videos).toString()
     }
 
     suspend fun fetchRecentNews(forceRefresh: Boolean = false): String = withContext(Dispatchers.IO) {

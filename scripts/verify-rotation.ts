@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chooseCategory, categoryOf, publishedAgo, pickClip, type Clip } from '../src/utils/rotation';
+import { chooseCategory, categoryOf, isFresh, publishedAgo, pickClip, type Clip } from '../src/utils/rotation';
 
 const now = Date.now();
 const make = (n: number, age: number, channelTitle = 'News'): Clip => ({
@@ -34,3 +34,17 @@ assert.equal(chooseCategory([news, ai], [ai.videoId], [categoryOf(other)]), news
 assert.equal(publishedAgo(news.publishedAt, now), '1 小時前');
 assert.equal(publishedAgo(ai.publishedAt, now), '2 天前');
 assert.equal(publishedAgo(new Date(now - 120000).toISOString(), now), '2 分鐘前');
+
+// 各類別有效期限：期限內可入選，超過就淘汰
+const limits: Record<string, number> = { News: 1, Business: 2, AI: 14, Technology: 14, Science: 30, Nature: 60,
+  TED: 90, Knowledge: 90, Engineering: 90, Entertainment: 14, '': 7, Unknown: 7 };
+for (const [category, days] of Object.entries(limits)) {
+  const inside = { ...make(20, days * 24 - 0.1), category };
+  const expired = { ...make(21, days * 24 + 0.1), category };
+  assert.ok(isFresh(inside, now), category + ' inside');
+  assert.ok(!isFresh(expired, now), category + ' expired');
+  assert.equal(pickClip([expired, inside], [], new Set(), '', now), inside);
+  assert.equal(pickClip([expired], [], new Set(), '', now), undefined);
+}
+assert.ok(!isFresh({ ...a, publishedAt: 'bad' }, now));
+console.log('Category expiry OK');

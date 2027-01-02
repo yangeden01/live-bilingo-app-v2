@@ -321,7 +321,6 @@ class YouTubeNewsManager(
     // Rotation never falls through to the metered per-device search path.
     suspend fun rotationFeed(): String = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        val since = now - TimeUnit.DAYS.toMillis(7)
         val shared = async { loadSharedFeed(false, now).map { it.raw } }
         val byId = rotationChannels.associateBy { it.id }
         val slots = Semaphore(12)
@@ -333,7 +332,8 @@ class YouTubeNewsManager(
                             .url("https://www.youtube.com/feeds/videos.xml?channel_id=${channel.id}").build()
                         client.newCall(request).apply { timeout().timeout(7, TimeUnit.SECONDS) }.execute().use {
                             if (!it.isSuccessful) emptyList() else parseChannelFeedXml(
-                                it.body?.string().orEmpty(), channel, since, now,
+                                // 有效期限依類別不同，統一由前端 rotation.ts 的 isFresh 判斷
+                                it.body?.string().orEmpty(), channel, 0L, now,
                                 SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US),
                                 SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US)
                             )

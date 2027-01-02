@@ -11,14 +11,29 @@ export function channelKey(clip: Clip) {
   return clip.channelId || clip.channelTitle.trim().toLowerCase();
 }
 
-const labels: Record<string, string> = {
-  News: '國際新聞', Business: '財經商業', Technology: '科技新品', AI: 'AI 人工智慧',
-  Science: '科學新知', Nature: '自然探索', Engineering: '創意發明',
-  Entertainment: '訪談娛樂', TED: '知識觀點', Knowledge: '知識觀點',
+const DAY = 86400000;
+// 輪播有效期限只在這裡設定；Android 端不做日期過濾，選片和背景備片都用 isFresh 判斷。
+const categories: Record<string, { label: string; days: number }> = {
+  News: { label: '國際新聞', days: 1 },
+  Business: { label: '財經商業', days: 2 },
+  AI: { label: 'AI 人工智慧', days: 14 },
+  Technology: { label: '科技新品', days: 14 },
+  Science: { label: '科學新知', days: 30 },
+  Nature: { label: '自然探索', days: 60 },
+  TED: { label: '知識觀點', days: 90 },
+  Knowledge: { label: '知識觀點', days: 90 },
+  Engineering: { label: '創意發明', days: 90 },
+  Entertainment: { label: '訪談娛樂', days: 14 },
 };
+const UNCATEGORIZED_DAYS = 7;
 
 export function categoryOf(clip: Clip) {
-  return labels[clip.category || ''] || '知識觀點';
+  return categories[clip.category || '']?.label || '知識觀點';
+}
+
+export function isFresh(clip: Clip, now = Date.now()) {
+  const age = now - Date.parse(clip.publishedAt);
+  return age >= 0 && age <= (categories[clip.category || '']?.days ?? UNCATEGORIZED_DAYS) * DAY;
 }
 
 export function publishedAgo(date: string, now = Date.now()) {
@@ -51,16 +66,15 @@ export function pickClip(pool: Clip[], history: string[], failed: Set<string>, c
   const last = pool.find(v => v.videoId === current);
   const eligible = pool.filter(v => {
     if (Object.hasOwn(blocked, channelKey(v))) return false;
-    const age = now - Date.parse(v.publishedAt);
     return /^[\w-]{11}$/.test(v.videoId) && v.videoId !== current && !failed.has(v.videoId)
-      && age >= 0 && age <= 7 * 86400000 && !/\blive\b|#shorts/i.test(v.title);
+      && isFresh(v, now) && !/\blive\b|#shorts/i.test(v.title);
   });
   if (eligible.some(v => v.category)) return chooseCategory(eligible, history,
     recent.length || !last ? recent : [categoryOf(last)], reserved);
   const rank = (v: Clip) => {
     const seen = history.indexOf(v.videoId);
     if (seen >= 0) return 100 + seen;
-    const age = (now - Date.parse(v.publishedAt)) / 86400000;
+    const age = (now - Date.parse(v.publishedAt)) / DAY;
     return Math.floor(age) * 2 + (last?.channelTitle === v.channelTitle ? 1 : 0);
   };
   return eligible.sort((a,b) => rank(a) - rank(b) || Date.parse(b.publishedAt) - Date.parse(a.publishedAt))[0];

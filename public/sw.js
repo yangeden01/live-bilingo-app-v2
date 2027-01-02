@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bilingual-radio-selfuse-v2.7.7';
+const CACHE_NAME = 'bilingual-radio-selfuse-v2.7.8';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',

@@ -1,6 +1,6 @@
 import { prepareVideo, type PreparedVideo } from './useYouTubeSubtitles';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Clip, categoryOf, chooseCategory, channelKey, loadRotation, pickClip } from '../utils/rotation';
+import { Clip, categoryOf, chooseCategory, channelKey, isFresh, loadRotation, pickClip } from '../utils/rotation';
 import { getPersistentItem, setPersistentItem } from '../utils/persistentStorage';
 
 const historyKey = 'yt_rotation_history';
@@ -94,8 +94,7 @@ export function useRotation(active: boolean, videoId: string, select: (clip: Cli
     const background = phase === 'play';
     const now = Date.now();
     queue.current = queue.current.filter(({ clip }) =>
-      clip.videoId !== videoId && !Object.hasOwn(blocked, channelKey(clip)) &&
-      now - Date.parse(clip.publishedAt) <= 7 * 86400000);
+      clip.videoId !== videoId && !Object.hasOwn(blocked, channelKey(clip)) && isFresh(clip, now));
     if (!background && queue.current.length) {
       const best = chooseCategory(queue.current.map(q => q.clip), history.current, recent.current);
       const index = queue.current.findIndex(q => q.clip === best);

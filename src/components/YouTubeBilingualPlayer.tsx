@@ -621,6 +621,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
 
   const enterFullscreen = (mode: Exclude<FullscreenMode, null>) => {
     if (fullscreenModeRef.current) return;
+    landscapeCheckPending.current = false;
     fullscreenModeRef.current = mode;
     setFullscreenMode(mode);
     setShowFsControls(false);
@@ -686,13 +687,19 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
     return () => mql.removeEventListener?.('change', handleChange);
   }, []);
 
-  // 平板常一直橫放，不會發生旋轉事件；播放頁開始顯示影片時若畫面已是橫向，直接進入全螢幕。
-  // 只在「允許旋轉」由否轉是時判斷一次，手動離開全螢幕後不會又自動進入。
+  // 平板常一直橫放，不會發生旋轉事件；進入播放頁後第一次自動播放時若畫面已是橫向，直接進入全螢幕。
+  // 只切換模式、影片還沒要播時不進入；每次進入播放頁只判斷一次，手動離開全螢幕後不會又自動進入。
+  const landscapeCheckPending = useRef(false);
   useEffect(() => {
-    if (!isRotationAllowed || fullscreenModeRef.current) return;
+    landscapeCheckPending.current = isRotationAllowed && !fullscreenModeRef.current;
+  }, [isRotationAllowed]);
+  useEffect(() => {
+    if (!isRotationAllowed || !autoPlay || !landscapeCheckPending.current) return;
+    landscapeCheckPending.current = false;
+    if (fullscreenModeRef.current) return;
     if (typeof window === 'undefined' || !window.matchMedia || !getAndroidBridge()) return;
     if (window.matchMedia('(orientation: landscape)').matches) enterFullscreen('rotate');
-  }, [isRotationAllowed]);
+  }, [isRotationAllowed, autoPlay]);
 
   // 原生返回鍵透過這個函式離開全螢幕
   useEffect(() => {

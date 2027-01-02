@@ -5,7 +5,7 @@ import { BilingualSubtitleCard } from './BilingualSubtitleCard';
 import { VideoOptions, type VideoPanel } from './VideoOptions';
 import { useRotation } from '../hooks/useRotation';
 import { Infinity as InfinityIcon, SkipForward, Square } from 'lucide-react';
-import { useYouTubeSubtitles } from '../hooks/useYouTubeSubtitles';
+import { useYouTubeSubtitles, validTiming, type PreparedVideo } from '../hooks/useYouTubeSubtitles';
 import { extractYouTubeStartSeconds, extractYouTubeVideoId } from '../utils/youtubeUrl';
 import { YouTubeSubtitleItem, SubtitleItem, ReadingMode, ChineseVariant, SubtitleFontSize, YouTubeNewsVideo, YouTubeSavedUrl } from '../types';
 import { getPersistentItem, setPersistentItem } from '../utils/persistentStorage';
@@ -246,6 +246,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
   const [initialTimeSeconds, setInitialTimeSeconds] = useState<number>(0);
   const [currentTimeSeconds, setCurrentTimeSeconds] = useState<number>(0);
 
+  const prepared = useRef<PreparedVideo | null>(null);
   const {
     subtitles,
     activeSubtitleId,
@@ -256,7 +257,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
     progress,
     error,
     retry,
-  } = useYouTubeSubtitles(activeVideoId, currentTimeSeconds, activeVideoId === rotationVideo);
+  } = useYouTubeSubtitles(activeVideoId, currentTimeSeconds, activeVideoId === rotationVideo, prepared);
 
   const [playerState, setPlayerState] = useState<'playing' | 'paused' | 'buffering' | 'idle'>('idle');
   const [autoScroll, setAutoScroll] = useState(true);
@@ -359,7 +360,8 @@ export const YouTubeBilingualView: React.FC<Props> = ({
     }
   }, [urlInput]);
 
-  const rotation = useRotation(isActive, activeVideoId, clip => {
+  const rotation = useRotation(isActive, activeVideoId, (clip, video) => {
+    prepared.current = video;
     const url = 'https://www.youtube.com/watch?v=' + clip.videoId;
     setUrlInput(url);
     setUrlInputError(null);
@@ -405,13 +407,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
       return rotation.skip();
     }
     if (rotation.phase === 'check') {
-      const first = subtitles[0];
-      const last = subtitles[subtitles.length - 1];
-      if (first.startMs > 30000 || (duration > 0 && (duration > 1800 ||
-          last.endMs < duration * 600 || last.endMs > duration * 1000 + 20000)) ||
-          subtitles.some((s, i) => s.endMs <= s.startMs || (i > 0 && s.startMs < subtitles[i - 1].startMs))) {
-        return rotation.skip();
-      }
+      if (!validTiming(subtitles, duration)) return rotation.skip();
       rotation.ready();
     }
   }, [isActive, activeVideoId, rotation.phase, rotation.skip, rotation.ready, progress.translated, status, subtitles, duration]);

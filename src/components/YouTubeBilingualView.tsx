@@ -2,6 +2,8 @@ import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { createPortal } from 'react-dom';
 import { YouTubeBilingualPlayer, YouTubePlayerRef } from './YouTubeBilingualPlayer';
 import { BilingualSubtitleCard } from './BilingualSubtitleCard';
+import { useRotation } from '../hooks/useRotation';
+import { Infinity as InfinityIcon, SkipForward, Square } from 'lucide-react';
 import { useYouTubeSubtitles } from '../hooks/useYouTubeSubtitles';
 import { extractYouTubeStartSeconds, extractYouTubeVideoId } from '../utils/youtubeUrl';
 import { YouTubeSubtitleItem, SubtitleItem, ReadingMode, ChineseVariant, SubtitleFontSize, YouTubeNewsVideo, YouTubeSavedUrl } from '../types';
@@ -339,11 +341,62 @@ export const YouTubeBilingualView: React.FC<Props> = ({
     }
   }, [urlInput]);
 
+  const rotation = useRotation(isActive, activeVideoId, clip => {
+    const url = 'https://www.youtube.com/watch?v=' + clip.videoId;
+    setUrlInput(url);
+    setUrlInputError(null);
+    setRepeatSegmentId(null);
+    setInitialTimeSeconds(0);
+    setCurrentTimeSeconds(0);
+    setActiveVideoId(clip.videoId);
+    setAutoScroll(true);
+    setIsUserScrolledAway(false);
+    setPersistentItem('youtube_last_video_id', clip.videoId);
+    setPersistentItem('youtube_last_time', '0');
+    saveUrlToHistory(url, clip.videoId, clip.title);
+  }, () => {
+    setIsAutoPlayPending(false);
+    setIsProgressActive(false);
+    playerRef.current?.pause();
+  });
+
+  const startRotation = () => {
+    setRepeatSegmentId(null);
+    rotation.start();
+  };
+
+  useEffect(() => {
+    if (!isActive || !['check', 'start', 'play'].includes(rotation.phase)) return;
+    if (status === 'error') return rotation.skip();
+    if (status !== 'ready' || subtitles[0]?.videoId !== activeVideoId) return;
+    // The first batch is ready before the remaining captions. Reject incomplete batches.
+    if (subtitles.slice(0, progress.translated).some(s => !s.traditionalChinese?.trim())) {
+      return rotation.skip();
+    }
+    if (rotation.phase === 'check') {
+      const first = subtitles[0];
+      const last = subtitles[subtitles.length - 1];
+      if (first.startMs > 30000 || (duration > 0 && (duration > 1800 ||
+          last.endMs < duration * 600 || last.endMs > duration * 1000 + 20000)) ||
+          subtitles.some((s, i) => s.endMs <= s.startMs || (i > 0 && s.startMs < subtitles[i - 1].startMs))) {
+        return rotation.skip();
+      }
+      rotation.ready();
+    }
+  }, [isActive, activeVideoId, rotation.phase, rotation.skip, rotation.ready, progress.translated, status, subtitles, duration]);
+
+  useEffect(() => {
+    if (rotation.phase !== 'play' || playerState === 'paused' || playerState === 'idle') return;
+    const timer = setTimeout(rotation.skip, 30000);
+    return () => clearTimeout(timer);
+  }, [rotation.phase, rotation.skip, playerState, currentTimeSeconds]);
+
   // Throttled time updater that persists playback progress and handles segment repeating loop
   const handleTimeUpdate = useCallback((secs: number) => {
+    if (secs > 0 && rotation.phase === 'start') rotation.started();
     // Detect video rewind / loop restart:
     // If playback time drops from near the end to the beginning (e.g. was > 5s and now < 1.5s)
-    if (isVideoLoopEnabled && lastSavedTimeRef.current > 5 && secs < 1.5) {
+    if (!rotation.running && isVideoLoopEnabled && lastSavedTimeRef.current > 5 && secs < 1.5) {
       handleLoopReplayRef.current();
       return;
     }
@@ -384,7 +437,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
         setPersistentItem(`youtube_progress_${activeVideoId}`, String(secs));
       }
     }
-  }, [activeVideoId, repeatSegmentId, subtitles]);
+  }, [activeVideoId, repeatSegmentId, subtitles, rotation.phase, isVideoLoopEnabled]);
 
   // Immediately persist progress when player pauses, buffers, or ends
   useEffect(() => {
@@ -417,9 +470,10 @@ export const YouTubeBilingualView: React.FC<Props> = ({
 
   const handlePlayerStateChange = useCallback((state: 'playing' | 'paused' | 'buffering' | 'ended') => {
     const mappedState: 'playing' | 'paused' | 'buffering' | 'idle' = state === 'ended' ? 'idle' : state;
+    if (state === 'ended' && (rotation.phase === 'play' || rotation.phase === 'start')) rotation.next();
     setPlayerState(mappedState);
     onPlaybackStateChange?.(mappedState);
-  }, [onPlaybackStateChange]);
+  }, [onPlaybackStateChange, rotation.phase, rotation.next]);
 
   // Synchronize with top header sticky play button
   useEffect(() => {
@@ -559,6 +613,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
 
   // Unified loader when a video is selected (via news modal, saved urls, history, or input)
   const startLoadingVideoWithAutoPlay = useCallback((targetVid: string, targetUrl: string, targetTitle?: string, startAt = 0) => {
+    if (rotation.running) rotation.stop();
     // If switching from an existing video to a different one, check interstitial ad frequency cap
     if (activeVideoId && activeVideoId !== targetVid) {
           }
@@ -619,7 +674,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
       setTimeout(startPlayback, 200);
       setTimeout(startPlayback, 600);
     }
-  }, [saveUrlToHistory, activeVideoId, scrollToYouTubeReadingMode, onPlaybackStateChange]);
+  }, [saveUrlToHistory, activeVideoId, scrollToYouTubeReadingMode, onPlaybackStateChange, rotation.running, rotation.stop]);
 
   // 從 YouTube「分享」選 Bilingo：取出 Android 暫存的網址，直接載入並自動播放
   const startLoadingVideoRef = useRef(startLoadingVideoWithAutoPlay);
@@ -1256,6 +1311,21 @@ export const YouTubeBilingualView: React.FC<Props> = ({
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center justify-end gap-2 -mb-3">
+        {rotation.running && <>
+          <span className="text-xs opacity-80" role="status">{rotation.label}</span>
+          <button type="button" onClick={rotation.next} className="flex items-center gap-1 rounded-full border border-slate-500/40 px-3 h-10 text-sm">
+            <SkipForward size={16} />下一部
+          </button>
+        </>}
+        <button type="button" onClick={rotation.running ? rotation.stop : startRotation}
+          aria-pressed={rotation.running}
+          className={'flex items-center gap-2 px-4 h-10 rounded-full font-semibold text-sm text-white ' +
+            (rotation.running ? 'bg-rose-700' : 'bg-teal-700')}>
+          {rotation.running ? <Square size={15} fill="currentColor" /> : <InfinityIcon size={22} />}
+          {rotation.running ? '停止輪播' : '無限輪播'}
+        </button>
+      </div>
       {/* Top YouTube URL Input & Search Bar */}
       <div className={`backdrop-blur-md rounded-2xl p-4 sm:p-5 border transition-colors duration-200 shadow-xl space-y-3 ${cardBgClass}`}>
         <form onSubmit={handleLoadVideo} className="space-y-2.5">
@@ -1755,13 +1825,14 @@ export const YouTubeBilingualView: React.FC<Props> = ({
               onTimeUpdate={handleTimeUpdate}
               onStateChange={handlePlayerStateChange}
               hideActionControls
-              isLoopEnabled={isVideoLoopEnabled}
-              autoPlay={isAutoPlayPending}
+              isLoopEnabled={!rotation.running && isVideoLoopEnabled}
+              autoPlay={isActive && (rotation.running ? rotation.phase === 'start' : isAutoPlayPending)}
+              onError={rotation.running ? rotation.skip : undefined}
+              rotation={rotation.running ? rotation : undefined}
               onLoopReplay={handleLoopReplay}
               fullscreenEnabled
               isActive={isActive}
               overlaySubtitle={fullscreenOverlaySubtitle}
-              overlayFontSize={fontSize}
               onFullscreenChange={setIsPlayerFullscreen}
             />
           </div>

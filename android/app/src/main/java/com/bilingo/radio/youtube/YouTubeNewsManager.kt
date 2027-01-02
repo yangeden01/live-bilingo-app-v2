@@ -263,6 +263,36 @@ class YouTubeNewsManager(
         }
     }
 
+    // Rotation never falls through to the metered per-device search path.
+    suspend fun rotationFeed(): String = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val since = now - TimeUnit.DAYS.toMillis(7)
+        val shared = async { loadSharedFeed(false, now).map { it.raw } }
+        val feeds = reputableChannels.filter { it.category != "Entertainment" }.map { channel ->
+            async {
+                try {
+                    val request = Request.Builder()
+                        .url("https://www.youtube.com/feeds/videos.xml?channel_id=${channel.id}").build()
+                    client.newCall(request).apply { timeout().timeout(7, TimeUnit.SECONDS) }.execute().use {
+                        if (!it.isSuccessful) emptyList() else parseChannelFeedXml(
+                            it.body?.string().orEmpty(), channel, since, now,
+                            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US),
+                            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US)
+                        )
+                    }
+                } catch (_: java.io.IOException) {
+                    emptyList<RawNewsItem>()
+                }
+            }
+        }
+        val videos = JSONArray()
+        (shared.await() + feeds.awaitAll().flatten()).distinctBy { it.videoId }.forEach { item ->
+            videos.put(JSONObject().put("videoId", item.videoId).put("title", item.title)
+                .put("channelTitle", item.channelTitle).put("publishedAt", item.publishedAt))
+        }
+        JSONObject().put("videos", videos).toString()
+    }
+
     suspend fun fetchRecentNews(forceRefresh: Boolean = false): String = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val oneWeekAgoMs = now - (7L * 24 * 60 * 60 * 1000)

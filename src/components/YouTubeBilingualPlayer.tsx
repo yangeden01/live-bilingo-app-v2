@@ -1,3 +1,4 @@
+import { getPersistentItem, setPersistentItem } from '../utils/persistentStorage';
 import React, { useEffect, useRef, useState, useImperativeHandle } from 'react';
 import { Play, Pause, RotateCcw, Volume2, AlertCircle, Youtube, Maximize2, Minimize2, ChevronsLeft, ChevronsRight } from 'lucide-react';
 
@@ -25,7 +26,7 @@ interface Props {
   fullscreenEnabled?: boolean;
   isActive?: boolean;
   overlaySubtitle?: { english: string; chinese: string } | null;
-  overlayFontSize?: 'small' | 'medium' | 'large' | 'xlarge';
+  rotation?: { label: string; next: () => void; stop: () => void };
   onFullscreenChange?: (isFullscreen: boolean) => void;
   ref?: React.Ref<YouTubePlayerRef>;
 }
@@ -37,7 +38,8 @@ const SEEK_STEP_SECONDS = 10;
 const DOUBLE_TAP_MS = 300;
 const SEEK_BURST_MS = 800;
 
-const OVERLAY_FONT_SCALE = { small: 0.85, medium: 1, large: 1.15, xlarge: 1.3 } as const;
+const sizes = [16, 19, 22, 25, 28, 32, 36, 40, 44];
+const fontKey = 'youtube_fullscreen_caption_step';
 
 const getAndroidBridge = (): any => (typeof window !== 'undefined' ? (window as any).AndroidBridge : undefined);
 
@@ -72,7 +74,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
   fullscreenEnabled = false,
   isActive = true,
   overlaySubtitle = null,
-  overlayFontSize = 'medium',
+  rotation,
   onFullscreenChange,
   ref,
 }) => {
@@ -132,6 +134,17 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
   fullscreenModeRef.current = fullscreenMode;
   const isFullscreen = fullscreenMode !== null;
   const [showFsControls, setShowFsControls] = useState(false);
+  const [fontStep, setFontStep] = useState(() => {
+    const saved = Number(getPersistentItem(fontKey) ?? -1);
+    return Number.isInteger(saved) && saved >= 0 && saved < sizes.length
+      ? saved : Math.min(window.innerWidth, window.innerHeight) >= 600 ? 4 : 2;
+  });
+  const adjustFont = (delta: number) => {
+    const step = Math.min(sizes.length - 1, Math.max(0, fontStep + delta));
+    setFontStep(step);
+    setPersistentItem(fontKey, String(step));
+    revealFsControls();
+  };
   const fsControlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onFullscreenChangeRef = useRef(onFullscreenChange);
   onFullscreenChangeRef.current = onFullscreenChange;
@@ -751,23 +764,23 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
     );
   }
 
-  const overlayScale = OVERLAY_FONT_SCALE[overlayFontSize] ?? 1;
+  const captionPx = sizes[fontStep];
   const hasOverlayText = !!(overlaySubtitle && (overlaySubtitle.english || overlaySubtitle.chinese));
   const isPausedInFullscreen = isFullscreen && !isLive && !isPlaying && !playerError;
-  const isFsControlsVisible = isFullscreen && (showFsControls || isPausedInFullscreen);
+  const isFsControlsVisible = isFullscreen && (showFsControls || isPausedInFullscreen || !!playerError);
 
   return (
     <div
       className={
         isFullscreen
-          ? 'fixed inset-0 z-[10000] bg-black'
+          ? 'fixed inset-0 z-[10000] bg-black flex flex-col'
           : 'w-full overflow-hidden rounded-2xl bg-slate-950 border border-slate-800 shadow-xl'
       }
     >
       {/* 16:9 Video Container（全螢幕時填滿整個畫面） */}
       <div
         className={`relative w-full bg-black flex items-center justify-center overflow-hidden group [&_iframe]:w-full [&_iframe]:h-full ${
-          isFullscreen ? 'h-full' : 'aspect-video'
+          isFullscreen ? 'min-h-0 flex-1' : 'aspect-video'
         }`}
       >
         <div id={containerId} className="w-full h-full pointer-events-none" />
@@ -787,15 +800,13 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
         {/* 全螢幕：雙語字幕疊在畫面下方 */}
         {isFullscreen && hasOverlayText && (
           <div
-            className={`absolute inset-x-0 bottom-0 z-[6] flex justify-center px-[6%] pointer-events-none ${
-              isFsControlsVisible && !isLive ? 'pb-[4.5rem]' : 'pb-[max(1rem,env(safe-area-inset-bottom))]'
-            }`}
+            className="absolute inset-x-0 bottom-0 z-[6] flex justify-center px-[5%] pb-2 pointer-events-none"
           >
             <div className="max-w-full rounded-xl bg-black/60 px-4 py-1.5 text-center [text-shadow:0_1px_3px_rgba(0,0,0,0.9)]">
               {overlaySubtitle!.english && (
                 <p
                   className="font-semibold leading-snug text-white"
-                  style={{ fontSize: `calc(clamp(15px, 4.6vh, 40px) * ${overlayScale})` }}
+                  style={{ fontSize: captionPx }}
                 >
                   {overlaySubtitle!.english}
                 </p>
@@ -803,7 +814,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
               {overlaySubtitle!.chinese && (
                 <p
                   className="font-medium leading-snug text-amber-200"
-                  style={{ fontSize: `calc(clamp(14px, 4.3vh, 38px) * ${overlayScale})` }}
+                  style={{ fontSize: captionPx }}
                 >
                   {overlaySubtitle!.chinese}
                 </p>
@@ -831,33 +842,8 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
         )}
 
         {/* 全螢幕：點畫面後顯示的控制鍵，3 秒後自動隱藏；暫停時一直顯示 */}
-        {isFsControlsVisible && (
-          <>
-            {!isLive && (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="absolute z-[7] inset-x-0 bottom-0 flex items-center gap-3 bg-gradient-to-t from-black/70 to-transparent pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] px-[max(1.5rem,env(safe-area-inset-left))]"
-              >
-                <span className="shrink-0 text-xs font-mono text-white/90">
-                  {formatTime(currentTime)} / {formatTime(duration)}
-                </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={duration || 100}
-                  step={0.1}
-                  value={currentTime}
-                  onChange={(e) => {
-                    handleSeek(e);
-                    revealFsControls();
-                  }}
-                  disabled={!isReady || duration <= 0}
-                  className="w-full h-1.5 rounded-lg appearance-none cursor-pointer bg-white/30 accent-red-500 focus:outline-none"
-                  aria-label="播放進度"
-                />
-              </div>
-            )}
-            <button
+        {isFsControlsVisible && isLive && (
+<button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
@@ -869,22 +855,6 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
             >
               <Minimize2 className="w-5 h-5" />
             </button>
-            {!isLive && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  togglePlayPause();
-                  revealFsControls();
-                }}
-                className="absolute z-[7] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full bg-black/60 text-white flex items-center justify-center cursor-pointer active:scale-95"
-                title={isPlaying ? '暫停' : '播放'}
-                aria-label={isPlaying ? '暫停' : '播放'}
-              >
-                {isPlaying ? <Pause className="w-7 h-7 fill-current" /> : <Play className="w-7 h-7 fill-current ml-1" />}
-              </button>
-            )}
-          </>
         )}
 
         {/* 直播沒有控制列，全螢幕鍵放在畫面右下角 */}
@@ -911,6 +881,31 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
           </div>
         )}
       </div>
+
+      {isFsControlsVisible && !isLive && (
+        <div className="shrink-0 flex items-center gap-1 sm:gap-3 bg-black text-white px-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)]">
+          <button type="button" aria-label={isPlaying ? '暫停' : '播放'} className="grid place-items-center size-11 shrink-0"
+            onClick={() => { togglePlayPause(); revealFsControls(); }}>
+            {isPlaying ? <Pause size={20}/> : <Play size={20}/>}
+          </button>
+          <span className="hidden sm:inline shrink-0 text-xs font-mono">{formatTime(currentTime)} / {formatTime(duration)}</span>
+          <input type="range" min={0} max={duration || 100} step={0.1} value={currentTime}
+            onChange={e => { handleSeek(e); revealFsControls(); }} disabled={!isReady || duration <= 0}
+            className="min-w-0 flex-1 accent-teal-400" aria-label="播放進度" />
+          {rotation && <>
+            <span className="hidden md:inline text-xs text-teal-300">{rotation.label}</span>
+            <button type="button" className="h-11 min-w-11 text-sm" onClick={rotation.next}>下一部</button>
+            <button type="button" className="h-11 min-w-11 text-sm text-rose-300" onClick={rotation.stop}>停止輪播</button>
+          </>}
+          <button type="button" className="size-11 shrink-0 rounded-lg bg-white/10 text-base disabled:opacity-35"
+            aria-label="縮小全螢幕字幕" disabled={fontStep === 0} onClick={() => adjustFont(-1)}>A−</button>
+          <button type="button" className="size-11 shrink-0 rounded-lg bg-white/10 text-xl disabled:opacity-35"
+            aria-label="放大全螢幕字幕" disabled={fontStep === sizes.length - 1} onClick={() => adjustFont(1)}>A＋</button>
+          <button type="button" className="size-11 shrink-0 grid place-items-center" aria-label="離開全螢幕" onClick={exitFullscreen}>
+            <Minimize2 size={20}/>
+          </button>
+        </div>
+      )}
 
       {/* Embedded Player Control Bar (Hidden completely in live streaming mode) */}
       {!isLive && !isFullscreen && (

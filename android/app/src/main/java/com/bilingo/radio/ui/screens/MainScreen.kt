@@ -812,8 +812,18 @@ class WebAppInterface(
 
     @JavascriptInterface
     fun fetchYouTubeNews(forceRefresh: Boolean, callbackId: String) {
+        requestNews(callbackId) { youtubeNewsManager.fetchRecentNews(forceRefresh) }
+    }
+
+    @JavascriptInterface
+    fun fetchRotationFeed(callbackId: String) {
+        requestNews(callbackId) { youtubeNewsManager.rotationFeed() }
+    }
+
+    private fun requestNews(callbackId: String, load: suspend () -> String) {
+        if (!callbackId.matches(Regex("[a-zA-Z0-9_]+"))) return
         CoroutineScope(Dispatchers.IO).launch {
-            val resultJson = youtubeNewsManager.fetchRecentNews(forceRefresh)
+            val resultJson = runCatching { load() }.getOrDefault("{}")
             Handler(Looper.getMainLooper()).post {
                 if (isDestroyed) return@post
                 try {

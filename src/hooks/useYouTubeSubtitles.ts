@@ -380,7 +380,7 @@ export function useYouTubeSubtitles(
     subtitles,
     activeSubtitleId,
     activeSubtitleIndex,
-    status,
+    status: activeVideoIdRef.current === videoId ? status : 'loading' as const,
     title,
     duration,
     progress,

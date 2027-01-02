@@ -27,6 +27,10 @@ class YouTubeTranscriptManager(
         .build()
 ) {
     companion object {
+        private val paragraphPattern = java.util.regex.Pattern.compile("<p\\s+[^>]*t=\"(\\d+)\"[^>]*d=\"(\\d+)\"[^>]*>([\\s\\S]*?)</p>")
+        private val textPattern = java.util.regex.Pattern.compile("<text\\s+[^>]*start=\"([0-9.]+)\"[^>]*dur=\"([0-9.]+)\"[^>]*>([\\s\\S]*?)</text>")
+        private val tags = Regex("<[^>]+>")
+        private val spaces = Regex("\\s+")
         private const val TAG = "YouTubeTranscript"
         private const val DEFAULT_INNERTUBE_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
         private const val INNERTUBE_PLAYER_URL = "https://www.youtube.com/youtubei/v1/player"
@@ -324,64 +328,41 @@ class YouTubeTranscriptManager(
     private fun parseCaptionXml(xml: String): JSONArray {
         val result = JSONArray()
 
-        // 1. Try Format 3 (<p t="" d="">)
-        val pRegex = Regex("<p\\s+[^>]*t=\"(\\d+)\"[^>]*d=\"(\\d+)\"[^>]*>([\\s\\S]*?)</p>")
-        val pMatches = pRegex.findAll(xml).toList()
-
-        if (pMatches.isNotEmpty()) {
-            for (match in pMatches) {
-                val tMs = match.groupValues[1].toLongOrNull() ?: continue
-                val dMs = match.groupValues[2].toLongOrNull() ?: 0L
-                val rawText = match.groupValues[3]
-                val cleanText = sanitizeCaptionText(rawText)
-
-                if (cleanText.isNotBlank()) {
-                    val item = JSONObject().apply {
-                        put("startMs", tMs)
-                        put("endMs", tMs + dMs)
-                        put("text", cleanText)
-                    }
-                    result.put(item)
-                }
-            }
-            if (result.length() > 0) {
-                return result
-            }
+        // A Kotlin findAll result can retain a native matcher for the entire XML
+        // per cue on Android. Reuse one local matcher per format and per request.
+        val paragraphs = paragraphPattern.matcher(xml)
+        while (paragraphs.find()) {
+            val start = paragraphs.group(1)?.toLongOrNull() ?: continue
+            val duration = paragraphs.group(2)?.toLongOrNull() ?: 0L
+            appendCue(result, start, start + duration, paragraphs.group(3).orEmpty())
         }
+        if (result.length() > 0) return result
 
-        // 2. Try Format 1 (<text start="" dur="">)
-        val textRegex = Regex("<text\\s+[^>]*start=\"([0-9.]+)\"[^>]*dur=\"([0-9.]+)\"[^>]*>([\\s\\S]*?)</text>")
-        val textMatches = textRegex.findAll(xml).toList()
-
-        for (match in textMatches) {
-            val startSec = match.groupValues[1].toDoubleOrNull() ?: continue
-            val durSec = match.groupValues[2].toDoubleOrNull() ?: 0.0
-            val rawText = match.groupValues[3]
-            val cleanText = sanitizeCaptionText(rawText)
-
-            if (cleanText.isNotBlank()) {
-                val startMs = Math.round(startSec * 1000.0)
-                val endMs = Math.round((startSec + durSec) * 1000.0)
-                val item = JSONObject().apply {
-                    put("startMs", startMs)
-                    put("endMs", endMs)
-                    put("text", cleanText)
-                }
-                result.put(item)
-            }
+        val texts = textPattern.matcher(xml)
+        while (texts.find()) {
+            val start = texts.group(1)?.toDoubleOrNull() ?: continue
+            val duration = texts.group(2)?.toDoubleOrNull() ?: 0.0
+            appendCue(result, Math.round(start * 1000.0), Math.round((start + duration) * 1000.0),
+                texts.group(3).orEmpty())
         }
-
         return result
+    }
+
+    private fun appendCue(result: JSONArray, start: Long, end: Long, raw: String) {
+        val text = sanitizeCaptionText(raw)
+        if (text.isNotBlank()) {
+            result.put(JSONObject().put("startMs", start).put("endMs", end).put("text", text))
+        }
     }
 
     private fun sanitizeCaptionText(raw: String): String {
         // Remove nested XML tags (e.g. <s>, <span>, <br>)
-        val stripped = raw.replace(Regex("<[^>]+>"), " ")
+        val stripped = raw.replace(tags, " ")
         // Decode HTML entities (e.g. &#39; -> ', &amp; -> &, &quot; -> ")
         return HtmlCompat.fromHtml(stripped, HtmlCompat.FROM_HTML_MODE_LEGACY)
             .toString()
             .replace("\n", " ")
-            .replace(Regex("\\s+"), " ")
+            .replace(spaces, " ")
             .trim()
     }
 }

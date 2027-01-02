@@ -387,7 +387,7 @@ export const YouTubeBilingualView: React.FC<Props> = ({
 
   const setTimer = (minutes: number) => {
     if (!Number.isInteger(minutes) || minutes < 0 || minutes > 180) return;
-    if (panel === 'widget' && minutes > 0) {
+    if (panel === 'widget') {
       window.dispatchEvent(new CustomEvent('youtube-shared-url-received'));
       startRotation();
     }

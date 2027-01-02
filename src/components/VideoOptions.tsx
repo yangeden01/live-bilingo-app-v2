@@ -38,10 +38,10 @@ export function VideoOptions({ panel, close, rotation, setTimer, remaining }: {
               <button type="button" className={button + ' shrink-0 text-teal-300'} onClick={() => rotation.restore(key)}>解除</button>
             </div>)}
         </> : <>
-          <p className="text-sm text-slate-300">{widget ? '選好時間後，立即全螢幕輪播。' : ''}時間到會停止播放並關閉 App。</p>
+          <p className="text-sm text-slate-300">{widget ? '選好時間後，立即全螢幕輪播。' : ''}時間到會停止播放並關閉 App。選「不限制」會取消倒數。</p>
           <div className="grid grid-cols-3 gap-2">
-            {[15, 30, 45, 60, 90, 120].map(n =>
-              <button key={n} type="button" className={button} onClick={() => setTimer(n)}>{n} 分鐘</button>)}
+            {[30, 60, 90, 120, 150, 0].map(n =>
+              <button key={n} type="button" className={button} onClick={() => setTimer(n)}>{n === 0 ? '不限制' : n + ' 分鐘'}</button>)}
           </div>
           <form className="flex gap-2" onSubmit={e => { e.preventDefault(); setTimer(Number(minutes)); }}>
             <input type="number" required min={1} max={180} step={1} inputMode="numeric" value={minutes}
@@ -49,8 +49,7 @@ export function VideoOptions({ panel, close, rotation, setTimer, remaining }: {
               className="min-w-0 flex-1 rounded-xl px-3 bg-slate-800 text-base" />
             <button type="submit" className={button + ' text-teal-300'}>{widget ? '開始輪播' : '設定'}</button>
           </form>
-          {remaining > 0 && !widget && <button type="button" className={button + ' w-full text-rose-300'}
-            onClick={() => setTimer(0)}>取消定時（剩 {Math.ceil(remaining / 60)} 分鐘）</button>}
+          {remaining > 0 && !widget && <p className="text-sm text-amber-300">目前剩 {Math.ceil(remaining / 60)} 分鐘</p>}
         </>}
       </section>
     </div>, document.body);

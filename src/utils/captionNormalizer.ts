@@ -96,20 +96,32 @@ export function normalizeCaptionSegments(
       }
     }
 
+    // Split at real cue boundaries, even when the provider's cues overlap.
+    const first = currentGroup[0];
+    const length = currentGroup.reduce((n, cue) => n + cue.text.length + 1, 0);
+    if (first && (segment.endMs - first.startMs > 8500 ||
+        segment.startMs - first.startMs >= 7000 || length + cleanedText.length > 120)) {
+      flushGroup();
+    }
     currentGroup.push(segment);
-
-    // Check if segment ends with strong sentence-terminating punctuation
-    const endsWithTerminal = /[.!?]['"]?$/.test(cleanedText);
-    // Or if accumulated sentence is getting excessively long (>140 chars or >20 words)
-    const currentAccumulatedLength = currentGroup.reduce((acc, s) => acc + s.text.length, 0);
-
-    if (endsWithTerminal || currentAccumulatedLength > 160) {
+    const span = segment.endMs - currentGroup[0].startMs;
+    if (/[.!?]['"]?$/.test(cleanedText) || (span >= 5000 && /[,;:]$/.test(cleanedText))) {
       flushGroup();
     }
   }
 
-  // Flush any trailing segment
   flushGroup();
-
   return items;
+}
+
+// The most recent start wins. Overlapping rolling captions can outlive the next cue.
+export function captionIndexAt(list: Pick<TranscriptSegment, 'startMs' | 'endMs'>[], ms: number) {
+  let lo = 0, hi = list.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (list[mid].startMs <= ms) lo = mid + 1;
+    else hi = mid;
+  }
+  const index = lo - 1;
+  return index >= 0 && ms <= list[index].endMs + 1500 ? index : -1;
 }

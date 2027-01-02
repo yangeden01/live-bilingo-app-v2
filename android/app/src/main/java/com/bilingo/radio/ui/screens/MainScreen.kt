@@ -850,7 +850,9 @@ class WebAppInterface(
                         val obj = jsonArray.getJSONObject(i)
                         val id = obj.optString("id", "")
                         val text = obj.optString("text", "")
-                        val translation = translationRepo.translateToTraditionalChinese(text)
+                        val translation = translationRepo.translateToTraditionalChinese(
+                            text, caption = true, combined = obj.optBoolean("combined", false)
+                        )
                         org.json.JSONObject().apply {
                             put("id", id)
                             put("traditionalChinese", translation)

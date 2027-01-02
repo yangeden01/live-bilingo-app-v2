@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { YouTubeSubtitleItem, YouTubeErrorCode } from '../types';
 import { getCachedYouTubeData, saveCachedYouTubeData } from '../utils/youtubeCache';
-import { normalizeCaptionSegments } from '../utils/captionNormalizer';
+import { captionIndexAt, normalizeCaptionSegments } from '../utils/captionNormalizer';
 import { getApiUrl } from '../utils/apiUrl';
 import { safeApiFetch } from '../utils/safeFetch';
 
-const BATCH_SIZE = 12;
+import { BATCH_SIZE, translateCaptionBatch } from '../utils/captionBatch';
 
 export interface YouTubeSubtitlesState {
   subtitles: YouTubeSubtitleItem[];
@@ -47,8 +47,7 @@ export function useYouTubeSubtitles(
 
   // Cancellation token for videoId changes
   const activeVideoIdRef = useRef<string | null>(videoId);
-  const subtitlesRef = useRef<YouTubeSubtitleItem[]>([]);
-  subtitlesRef.current = subtitles;
+
 
   const loadSubtitles = useCallback(async (targetVideoId: string) => {
     activeVideoIdRef.current = targetVideoId;
@@ -206,47 +205,48 @@ export function useYouTubeSubtitles(
 
         if (isAndroidTranslateAvailable) {
           try {
-            console.log(`[useYouTubeSubtitles] Translating batch (${items.length} items) via AndroidBridge`);
-            const data: any = await new Promise((resolve) => {
-              const callbackId = 'tr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
-              (window as any).__yt_translate_callbacks = (window as any).__yt_translate_callbacks || {};
+            const send = async (request: typeof items) => {
+              const response = new Map<string, string>();
+              const data: any = await new Promise((resolve) => {
+                const callbackId = 'tr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+                (window as any).__yt_translate_callbacks = (window as any).__yt_translate_callbacks || {};
 
-              const timeoutTimer = setTimeout(() => {
-                if ((window as any).__yt_translate_callbacks?.[callbackId]) {
+                const timeoutTimer = setTimeout(() => {
+                  if ((window as any).__yt_translate_callbacks?.[callbackId]) {
+                    delete (window as any).__yt_translate_callbacks[callbackId];
+                    console.warn('[useYouTubeSubtitles] Native bridge batchTranslate timeout');
+                    resolve(null);
+                  }
+                }, 15000);
+
+                (window as any).__yt_translate_callbacks[callbackId] = (result: any) => {
+                  clearTimeout(timeoutTimer);
+                  resolve(result);
+                };
+
+                try {
+                  (window as any).AndroidBridge.batchTranslate(JSON.stringify(request), callbackId);
+                } catch (bridgeErr) {
+                  clearTimeout(timeoutTimer);
                   delete (window as any).__yt_translate_callbacks[callbackId];
-                  console.warn('[useYouTubeSubtitles] Native bridge batchTranslate timeout');
+                  console.error('[useYouTubeSubtitles] Failed to call AndroidBridge.batchTranslate:', bridgeErr);
                   resolve(null);
                 }
-              }, 15000);
+              });
 
-              (window as any).__yt_translate_callbacks[callbackId] = (result: any) => {
-                clearTimeout(timeoutTimer);
-                resolve(result);
-              };
-
-              try {
-                (window as any).AndroidBridge.batchTranslate(JSON.stringify(items), callbackId);
-              } catch (bridgeErr) {
-                clearTimeout(timeoutTimer);
-                delete (window as any).__yt_translate_callbacks[callbackId];
-                console.error('[useYouTubeSubtitles] Failed to call AndroidBridge.batchTranslate:', bridgeErr);
-                resolve(null);
-              }
-            });
-
-            if (data && data.success && Array.isArray(data.translations)) {
-              for (const item of data.translations) {
-                if (item.id && item.traditionalChinese) {
-                  map.set(item.id, item.traditionalChinese);
+              if (data && data.success && Array.isArray(data.translations)) {
+                for (const item of data.translations) {
+                  if (item.id && item.traditionalChinese) {
+                    response.set(item.id, item.traditionalChinese);
+                  }
                 }
               }
-              if (map.size > 0) {
-                console.log(`[useYouTubeSubtitles] Native bridge translation succeeded: ${map.size} items`);
-                return map;
-              }
-            }
+              return response;
+            };
+            return await translateCaptionBatch(items, send, () => activeVideoIdRef.current !== targetVideoId);
           } catch (bridgeException) {
-            console.warn('[useYouTubeSubtitles] Android native batchTranslate exception, falling back:', bridgeException);
+            console.warn('[useYouTubeSubtitles] Android translation failed:', bridgeException);
+            return map;
           }
         }
 
@@ -334,7 +334,7 @@ export function useYouTubeSubtitles(
       }
 
       // 6. When all batches finish, save to persistent cache
-      if (activeVideoIdRef.current === targetVideoId) {
+      if (activeVideoIdRef.current === targetVideoId && allSubtitlesState.every(s => s.traditionalChinese?.trim())) {
         saveCachedYouTubeData(
           targetVideoId,
           videoTitle,
@@ -366,63 +366,15 @@ export function useYouTubeSubtitles(
     }
 
     loadSubtitles(videoId);
+    return () => { activeVideoIdRef.current = null; };
   }, [videoId, loadSubtitles]);
 
-  // Efficient subtitle synchronization based on player currentTime
+  // Also sync immediately when cached or newly translated subtitles arrive.
   useEffect(() => {
-    const list = subtitlesRef.current;
-    if (list.length === 0) return;
-
-    const currentMs = Math.round(currentTimeSeconds * 1000);
-
-    // Fast check if active subtitle is still valid
-    if (activeSubtitleIndex >= 0 && activeSubtitleIndex < list.length) {
-      const active = list[activeSubtitleIndex];
-      if (currentMs >= active.startMs && currentMs <= active.endMs + 300) {
-        return; // Current item is still active, no state update needed
-      }
-    }
-
-    // Binary search for candidate index
-    let low = 0;
-    let high = list.length - 1;
-    let foundIndex = -1;
-
-    while (low <= high) {
-      const mid = Math.floor((low + high) / 2);
-      const item = list[mid];
-
-      if (currentMs >= item.startMs && currentMs <= item.endMs + 350) {
-        foundIndex = mid;
-        break;
-      } else if (currentMs < item.startMs) {
-        high = mid - 1;
-      } else {
-        low = mid + 1;
-      }
-    }
-
-    // If gap between sentences, find closest preceding sentence
-    if (foundIndex === -1 && low > 0 && low <= list.length) {
-      const prev = list[low - 1];
-      if (currentMs >= prev.startMs && currentMs - prev.endMs <= 1500) {
-        foundIndex = low - 1;
-      }
-    }
-
-    // At the beginning of playback or video loop replay (before or during first sentence)
-    if (foundIndex === -1 && low === 0 && list.length > 0 && currentMs <= (list[0].endMs || 0) + 1000) {
-      foundIndex = 0;
-    }
-
-    if (foundIndex !== -1 && foundIndex !== activeSubtitleIndex) {
-      setActiveSubtitleIndex(foundIndex);
-      setActiveSubtitleId(list[foundIndex].id);
-    } else if (foundIndex === -1 && activeSubtitleId !== null && (currentMs > (list[list.length - 1]?.endMs || 0) + 2000 || currentMs < list[0].startMs - 1000)) {
-      setActiveSubtitleIndex(-1);
-      setActiveSubtitleId(null);
-    }
-  }, [currentTimeSeconds, activeSubtitleIndex, activeSubtitleId]);
+    const index = captionIndexAt(subtitles, Math.round(currentTimeSeconds * 1000));
+    setActiveSubtitleIndex(index);
+    setActiveSubtitleId(subtitles[index]?.id ?? null);
+  }, [currentTimeSeconds, subtitles]);
 
   return {
     subtitles,

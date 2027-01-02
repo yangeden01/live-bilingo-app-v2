@@ -82,6 +82,11 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
   const playerRef = useRef<any>(null);
   const timePollIntervalRef = useRef<any>(null);
   const [isReady, setIsReady] = useState(false);
+  const readyVideo = useRef('');
+  const rotationPlaying = useRef(false);
+  const rotating = useRef(false);
+  rotating.current = !!rotation;
+  const tracePosition = useRef(-1);
   const [isPlaying, setIsPlaying] = useState(false);
   const prevVideoIdRef = useRef(videoId);
   const currentTimeRef = useRef(initialTimeSeconds || 0);
@@ -186,7 +191,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
     pause: () => {
       try {
         autoPlayLatchRef.current = false;
-        playerRef.current?.pauseVideo();
+        playerRef.current?.pauseVideo?.();
         setIsPlaying(false);
         onStateChangeRef.current?.('paused');
       } catch (e) {
@@ -262,6 +267,10 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
       if (playerRef.current && typeof playerRef.current.getCurrentTime === 'function') {
         const time = playerRef.current.getCurrentTime();
         if (typeof time === 'number' && !isNaN(time)) {
+          if (rotating.current && Math.abs(time - tracePosition.current) >= 5) {
+            tracePosition.current = time;
+            console.debug('[Rotation] position', time.toFixed(1), 'buffer', playerRef.current.getVideoLoadedFraction?.());
+          }
           setCurrentTime(time);
           onTimeUpdateRef.current?.(time);
         }
@@ -279,6 +288,10 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
 
   useEffect(() => {
     setPlayerError(null);
+    readyVideo.current = '';
+    rotationPlaying.current = false;
+    tracePosition.current = -5;
+    autoPlayLatchRef.current = autoPlayRef.current;
     setIsReady(false);
     setIsPlaying(false);
     hasAppliedInitialTimeRef.current = false;
@@ -309,7 +322,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
         playerRef.current = new window.YT.Player(containerId, {
           videoId,
           playerVars: {
-            autoplay: autoPlayRef.current ? 1 : 0,
+            autoplay: !rotating.current && autoPlayRef.current ? 1 : 0,
             controls: 0,
             disablekb: 1,
             fs: 0,
@@ -333,9 +346,13 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
           events: {
             onReady: (event: any) => {
               if (!isMounted) return;
+              readyVideo.current = videoId;
               setIsReady(true);
               disableYouTubeCaptions(event.target);
               syncDuration(event.target);
+              // A rotation waits for both the first bilingual batch and onReady.
+              // Never seek/pause the unstarted iframe or race a second play call.
+              if (rotating.current) return;
               if (autoPlayRef.current || autoPlayLatchRef.current) {
                 // 播放可能被延遲擋下，短時間內再補送幾次，直到 YouTube 回報播放中
                 autoPlayRetryTimersRef.current.forEach(clearTimeout);
@@ -387,6 +404,8 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
               if (!isMounted) return;
               // YT.PlayerState: -1 (unstarted), 0 (ended), 1 (playing), 2 (paused), 3 (buffering), 5 (video cued)
               const stateCode = event.data;
+              if (rotating.current) console.debug('[Rotation] state', stateCode, 'position',
+                event.target.getCurrentTime?.(), 'buffer', event.target.getVideoLoadedFraction?.());
               syncDuration(event.target);
               if (stateCode === 1) {
                 // 字幕模組常在開始播放後才載入，播放時再關一次
@@ -397,7 +416,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
                   bufferingTimeoutRef.current = null;
                 }
                 // Guard: If starting from beginning, verify YouTube didn't resume mid-stream from user watch history
-                if (!hasAppliedInitialTimeRef.current && (!initialTimeSeconds || initialTimeSeconds === 0)) {
+                if (!rotating.current && !hasAppliedInitialTimeRef.current && (!initialTimeSeconds || initialTimeSeconds === 0)) {
                   hasAppliedInitialTimeRef.current = true;
                   try {
                     const currentPos = event.target.getCurrentTime();
@@ -534,7 +553,14 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
 
   // Whenever autoPlay prop becomes true while player is ready, automatically trigger playback
   useEffect(() => {
-    if (autoPlay && isReady && playerRef.current) {
+    if (autoPlay && isReady && playerRef.current && readyVideo.current === videoId) {
+      if (rotating.current) {
+        if (rotationPlaying.current) return;
+        rotationPlaying.current = true;
+        console.debug('[Rotation] start');
+        playerRef.current.playVideo();
+        return;
+      }
       try {
         if (typeof playerRef.current.playVideo === 'function') {
           playerRef.current.playVideo();
@@ -546,7 +572,21 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
         console.warn('[YouTubePlayer] autoPlay playVideo error:', err);
       }
     }
-  }, [autoPlay, isReady]);
+  }, [autoPlay, isReady, videoId]);
+
+  // Retry once when the iframe stalls before its clock begins advancing.
+  useEffect(() => {
+    if (!rotation || !autoPlay || !isReady || readyVideo.current !== videoId) return;
+    const timer = setTimeout(() => {
+      const player = playerRef.current;
+      const time = player?.getCurrentTime?.() ?? 0;
+      const state = player?.getPlayerState?.();
+      if (time >= 1.5 || state === 2 || state === 0 || !rotating.current) return;
+      console.debug('[Rotation] retry', state, time, player?.getVideoLoadedFraction?.());
+      player?.loadVideoById?.({ videoId, startSeconds: 0 });
+    }, 7000);
+    return () => clearTimeout(timer);
+  }, [autoPlay, isReady, videoId, !!rotation]);
 
   const togglePlayPause = () => {
     if (!playerRef.current) return;

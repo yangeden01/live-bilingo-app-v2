@@ -50,7 +50,7 @@ export function useRotation(active: boolean, videoId: string, select: (clip: Cli
       return () => clearTimeout(timer);
     }
     if (phase === 'check' || phase === 'start') {
-      const timer = setTimeout(skip, phase === 'check' ? 45000 : 25000);
+      const timer = setTimeout(skip, phase === 'check' ? 45000 : 18000);
       return () => clearTimeout(timer);
     }
     let cancelled = false;

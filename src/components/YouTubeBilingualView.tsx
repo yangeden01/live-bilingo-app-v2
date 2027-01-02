@@ -387,13 +387,13 @@ export const YouTubeBilingualView: React.FC<Props> = ({
 
   useEffect(() => {
     if (rotation.phase !== 'play' || playerState === 'paused' || playerState === 'idle') return;
-    const timer = setTimeout(rotation.skip, 30000);
+    const timer = setTimeout(rotation.skip, 15000);
     return () => clearTimeout(timer);
   }, [rotation.phase, rotation.skip, playerState, currentTimeSeconds]);
 
   // Throttled time updater that persists playback progress and handles segment repeating loop
   const handleTimeUpdate = useCallback((secs: number) => {
-    if (secs > 0 && rotation.phase === 'start') rotation.started();
+    if (secs >= 1.5 && rotation.phase === 'start') rotation.started();
     // Detect video rewind / loop restart:
     // If playback time drops from near the end to the beginning (e.g. was > 5s and now < 1.5s)
     if (!rotation.running && isVideoLoopEnabled && lastSavedTimeRef.current > 5 && secs < 1.5) {

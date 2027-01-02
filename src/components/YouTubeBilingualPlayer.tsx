@@ -1,6 +1,22 @@
+import { categoryOf, publishedAgo, type Clip } from '../utils/rotation';
 import { getPersistentItem, setPersistentItem } from '../utils/persistentStorage';
 import React, { useEffect, useRef, useState, useImperativeHandle } from 'react';
 import { Play, Pause, RotateCcw, Volume2, AlertCircle, Youtube, Maximize2, Minimize2, ChevronsLeft, ChevronsRight } from 'lucide-react';
+
+function RotationBadge({ clip }: { clip: Clip }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick(n => n + 1), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="pointer-events-none absolute z-[6] top-[max(0.75rem,env(safe-area-inset-top))] left-[max(0.75rem,env(safe-area-inset-left))] flex max-w-[92%] items-center gap-2 rounded-lg bg-black/65 px-3 py-1.5 text-xs sm:text-sm text-white">
+      <span className="shrink-0 font-semibold text-teal-300">{categoryOf(clip)}</span>
+      <span className="truncate">{clip.channelTitle}</span>
+      <span className="shrink-0 text-slate-200">· {publishedAgo(clip.publishedAt)}</span>
+    </div>
+  );
+}
 
 export interface YouTubePlayerRef {
   play: () => void;
@@ -26,6 +42,7 @@ interface Props {
   fullscreenEnabled?: boolean;
   isActive?: boolean;
   overlaySubtitle?: { english: string; chinese: string } | null;
+  rotationClip?: Clip | null;
   fullscreenRequest?: number;
   onTimer?: () => void;
   onChannels?: () => void;
@@ -79,7 +96,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
   isActive = true,
   overlaySubtitle = null,
   rotation,
-  fullscreenRequest = 0, onTimer, onChannels, remaining = 0,
+  rotationClip, fullscreenRequest = 0, onTimer, onChannels, remaining = 0,
   onFullscreenChange,
   ref,
 }) => {
@@ -850,6 +867,7 @@ export const YouTubeBilingualPlayer: React.FC<Props> = ({
           <div className="absolute inset-0 z-[6] bg-black/85 pointer-events-none" />
         )}
 
+        {isFullscreen && rotationClip && <RotationBadge clip={rotationClip} />}
         {/* 全螢幕：雙語字幕疊在畫面下方 */}
         {isFullscreen && hasOverlayText && (
           <div

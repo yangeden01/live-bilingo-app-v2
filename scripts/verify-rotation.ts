@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { pickClip, type Clip } from '../src/utils/rotation';
+import { chooseCategory, categoryOf, publishedAgo, pickClip, type Clip } from '../src/utils/rotation';
 
 const now = Date.now();
 const make = (n: number, age: number, channelTitle = 'News'): Clip => ({
@@ -20,3 +20,17 @@ assert.equal(pickClip([channel, renamed, c], [], new Set(), '', now, { 'stable-i
 assert.equal(pickClip([a,b,c], [], new Set(), '', now, { news: 'News' }), c);
 assert.equal(pickClip([channel], [], new Set(), '', now, {}), channel);
 console.log('Rotation freshness, diversity, history, exclusions and recycling OK');
+
+const news = { ...a, category: 'News', channelTitle: 'BBC News' };
+const other = { ...b, category: 'News', channelTitle: 'CNN' };
+const science = { ...c, category: 'Science' };
+const ai = { ...d, category: 'AI' };
+assert.equal(categoryOf(news), categoryOf(other));
+assert.equal(chooseCategory([other, science], [], [categoryOf(news)]), science);
+assert.equal(chooseCategory([other], [], [categoryOf(news)]), other);
+assert.equal(chooseCategory([news, science, ai], [], [], [other, science]), ai);
+assert.equal(chooseCategory([science, ai], [], [categoryOf(science), categoryOf(news)]), ai);
+assert.equal(chooseCategory([news, ai], [ai.videoId], [categoryOf(other)]), news);
+assert.equal(publishedAgo(news.publishedAt, now), '1 小時前');
+assert.equal(publishedAgo(ai.publishedAt, now), '2 天前');
+assert.equal(publishedAgo(new Date(now - 120000).toISOString(), now), '2 分鐘前');

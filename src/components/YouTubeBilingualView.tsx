@@ -1861,6 +1861,8 @@ export const YouTubeBilingualView: React.FC<Props> = ({
               autoPlay={isActive && (rotation.running ? rotation.phase === 'start' : isAutoPlayPending)}
               onError={rotation.running ? rotation.skip : undefined}
               rotation={rotation.running ? rotation : undefined}
+              rotationClip={rotation.running && rotation.phase !== 'fetch' && rotation.phase !== 'wait'
+                ? rotation.currentClip : null}
               fullscreenRequest={fullscreenRequest}
               onTimer={() => setPanel('timer')}
               remaining={remaining}

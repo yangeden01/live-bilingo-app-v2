@@ -1,6 +1,6 @@
 import { prepareVideo, type PreparedVideo } from './useYouTubeSubtitles';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Clip, channelKey, loadRotation, pickClip } from '../utils/rotation';
+import { Clip, categoryOf, chooseCategory, channelKey, loadRotation, pickClip } from '../utils/rotation';
 import { getPersistentItem, setPersistentItem } from '../utils/persistentStorage';
 
 const historyKey = 'yt_rotation_history';
@@ -37,6 +37,7 @@ export function useRotation(active: boolean, videoId: string, select: (clip: Cli
   useEffect(() => resetQueue, [resetQueue]);
   const updated = useRef(0);
   const failed = useRef(new Set<string>());
+  const recent = useRef<string[]>([]);
   const history = useRef<string[]>([]);
   const selectRef = useRef(select);
   selectRef.current = select;
@@ -55,6 +56,7 @@ export function useRotation(active: boolean, videoId: string, select: (clip: Cli
   const start = () => {
     resetQueue();
     wake(n => n + 1);
+    recent.current = [];
     history.current = readHistory();
     failed.current.clear();
     next();
@@ -95,8 +97,10 @@ export function useRotation(active: boolean, videoId: string, select: (clip: Cli
       clip.videoId !== videoId && !Object.hasOwn(blocked, channelKey(clip)) &&
       now - Date.parse(clip.publishedAt) <= 7 * 86400000);
     if (!background && queue.current.length) {
-      const { clip, video } = queue.current.shift()!;
-      console.log('[Rotation] selected, remaining', queue.current.length);
+      const best = chooseCategory(queue.current.map(q => q.clip), history.current, recent.current);
+      const index = queue.current.findIndex(q => q.clip === best);
+      const { clip, video } = queue.current.splice(index, 1)[0];
+      console.log('[Rotation] selected, remaining', queue.current.length, clip.category, clip.channelTitle);
       setCurrentClip(clip);
       selectRef.current(clip, video);
       setPhase('check');
@@ -117,7 +121,8 @@ export function useRotation(active: boolean, videoId: string, select: (clip: Cli
     function fill() {
       const excluded = new Set([...failed.current, ...jobs, ...queue.current.map(q => q.clip.videoId)]);
       while (jobs.size < (background ? 1 : 3)) {
-        const clip = pickClip(pool.current, history.current, excluded, videoId, Date.now(), blocked);
+        const reserved = queue.current.map(q => q.clip).concat(pool.current.filter(c => jobs.has(c.videoId)));
+        const clip = pickClip(pool.current, history.current, excluded, videoId, Date.now(), blocked, recent.current, reserved);
         if (!clip) break;
         const id = clip.videoId;
         jobs.add(id);
@@ -144,6 +149,7 @@ export function useRotation(active: boolean, videoId: string, select: (clip: Cli
 
   const started = () => {
     if (phase !== 'start') return;
+    if (currentClip) recent.current = [...recent.current, categoryOf(currentClip)].slice(-12);
     history.current = [...history.current.filter(id => id !== videoId), videoId].slice(-600);
     setPersistentItem(historyKey, JSON.stringify(history.current));
     setPhase('play');
